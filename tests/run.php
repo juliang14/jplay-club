@@ -112,7 +112,7 @@ $nombres = array_column($e['participantes'], 'nombre', 'id');
 $aliasDe = array_column($e['participantes'], 'alias_id', 'id');
 foreach ($tokens as $id => $t) {
     $b = $par->bienvenida($t);
-    comprobar($b['nombre'] === $nombres[$id], "bienvenida correcta de {$nombres[$id]}");
+    comprobar($b['nombre'] === $nombres[$id] && $b['consulto'] === false && count($b['alias']) === 16 && !in_array($aliasDe[$id], $b['alias'], true), "bienvenida correcta de {$nombres[$id]}");
     $resultados[$id] = $par->revelar($t)['alias_id'];
 }
 comprobar(count(array_unique($resultados)) === 17, 'cada persona recibe de exactamente una');
@@ -123,6 +123,7 @@ comprobar($resultados[$idsReales[0]] !== $aliasDe[$idsReales[1]] && $resultados[
 $ok = true;
 foreach ($tokens as $id => $t) { $ok = $ok && $par->revelar($t)['alias_id'] === $resultados[$id]; }
 comprobar($ok, 'volver a consultar devuelve siempre lo mismo');
+comprobar($par->bienvenida($tokens[array_key_first($tokens)])['consulto'] === true, 'al volver, la bienvenida avisa que ya consultó');
 
 $e2 = $org->estado('http://x');
 comprobar(count(array_filter($e2['participantes'], fn ($p) => $p['consulto'])) === 17, 'el panel ve quién ya consultó');

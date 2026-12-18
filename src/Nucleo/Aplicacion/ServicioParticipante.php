@@ -24,7 +24,21 @@ final class ServicioParticipante
     public function bienvenida(string $token): array
     {
         [$p, $ev] = $this->identificar($token);
-        return ['nombre' => $p['nombre'], 'evento' => $ev['nombre'], 'nota' => $ev['nota'], 'tema' => $ev['tema']];
+        // Los alias de los demás participantes alimentan la ruleta; son la lista pública del juego.
+        $otros = [];
+        foreach ($this->repo->participantes((int) $ev['id']) as $otro) {
+            if ((int) $otro['id'] !== (int) $p['id']) {
+                $otros[] = $otro['alias_id'];
+            }
+        }
+        return [
+            'nombre' => $p['nombre'],
+            'evento' => $ev['nombre'],
+            'nota' => $ev['nota'],
+            'tema' => $ev['tema'],
+            'consulto' => $p['primera_consulta'] !== null,
+            'alias' => $otros,
+        ];
     }
 
     /** @return array<string, mixed> */

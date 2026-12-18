@@ -41,22 +41,27 @@
     const clave = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const error = h('p', { class: 'error' });
     app.replaceChildren(
-      h('form', {
-        class: 'login',
-        onsubmit: async (ev) => {
-          ev.preventDefault();
-          try {
-            await api('POST', '/admin/login', { usuario: usuario.value, clave: clave.value });
-            cargar();
-          } catch (e) { error.textContent = e.message; }
+      h('div', { class: 'login-fondo' },
+        h('form', {
+          class: 'login',
+          onsubmit: async (ev) => {
+            ev.preventDefault();
+            try {
+              await api('POST', '/admin/login', { usuario: usuario.value, clave: clave.value });
+              cargar();
+            } catch (e) { error.textContent = e.message; }
+          },
         },
-      },
-      h('p', { class: 'marca' }, 'JPlay Club'),
-      h('h1', {}, 'Entra para organizar el juego'),
-      h('label', {}, 'Usuario', usuario),
-      h('label', {}, 'Contraseña', clave),
-      error,
-      h('button', { class: 'boton primario', type: 'submit' }, 'Entrar'))
+        h('div', { class: 'login-cabeza' },
+          h('div', { class: 'luces', 'aria-hidden': 'true' }),
+          h('p', { class: 'login-dado', 'aria-hidden': 'true' }, '🎁'),
+          h('p', { class: 'marca' }, 'JPlay Club'),
+          h('h1', {}, 'Organiza el juego')),
+        h('div', { class: 'login-cuerpo' },
+          h('label', {}, 'Usuario', usuario),
+          h('label', {}, 'Contraseña', clave),
+          error,
+          h('button', { class: 'boton primario', type: 'submit' }, 'Entrar'))))
     );
   }
 
@@ -107,6 +112,7 @@
     const y = window.scrollY;
     app.replaceChildren(
       h('header', { class: 'barra' },
+        h('div', { class: 'luces', 'aria-hidden': 'true' }),
         h('div', { class: 'barra-dentro' },
           h('p', { class: 'marca' }, 'JPlay Club'),
           h('button', { class: 'enlace', type: 'button', onclick: async () => { await api('POST', '/admin/logout').catch(() => {}); pintarLogin(); } }, 'Cerrar sesión'))),

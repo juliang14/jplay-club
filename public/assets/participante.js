@@ -6,6 +6,10 @@
   const token = location.pathname.split('/')[2] || '';
   const pocoMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let info = null;
+  let tema = null;
+  let resultado = null;
+
+  const alias = (id) => (tema && tema.porId[id]) || { nombre: id, emoji: '🎁' };
 
   function cabeza() {
     return h('header', { class: 'boleto-cabeza' },
@@ -29,46 +33,111 @@
     );
   }
 
+  function ruletaQuieta() {
+    return h('div', { class: 'ruleta', 'aria-hidden': 'true' },
+      h('div', { class: 'ruleta-ventana' }, h('div', { class: 'ruleta-ficha' }, h('span', { class: 'ruleta-bandera' }, '🌎'), h('span', { class: 'ruleta-pais' }, '¿A qué país?'))));
+  }
+
+  // Primera visita: la ruleta espera a que la persona la gire.
   function bienvenida() {
     document.title = info.evento;
     pintar(
       cabeza(),
       h('section', { class: 'boleto-cuerpo' },
-        h('div', { class: 'sellado', 'aria-hidden': 'true' }, h('span', {}, '?')),
-        h('p', { class: 'guia' }, 'Aquí está el nombre de la persona a la que le das regalo. Antes de abrirlo, revisa que nadie más esté mirando.'),
-        h('button', { class: 'boton primario', type: 'button', onclick: revelar }, 'Descubrir mi amigo secreto'),
+        ruletaQuieta(),
+        h('p', { class: 'guia' }, 'Gira la ruleta para saber a quién le das regalo. Antes, revisa que nadie más esté mirando la pantalla.'),
+        h('button', { class: 'boton primario', type: 'button', onclick: girar }, 'Girar la ruleta'),
         nota())
     );
   }
 
-  async function revelar(evento) {
+  // Oculto: ya se sabe el resultado, pero no se muestra hasta que la persona lo pida.
+  function oculto() {
+    pintar(
+      cabeza(),
+      h('section', { class: 'boleto-cuerpo' },
+        h('div', { class: 'sellado', 'aria-hidden': 'true' }, h('span', {}, '🙈')),
+        h('p', { class: 'guia' }, 'Tu amigo secreto está oculto.'),
+        h('button', { class: 'boton primario', type: 'button', onclick: () => mostrar(false) }, 'Ver de nuevo'),
+        nota())
+    );
+  }
+
+  async function pedirResultado() {
+    if (!resultado) {
+      resultado = await api('POST', '/j/' + token + '/revelar');
+      tema = await cargarTema(resultado.tema);
+    }
+    return resultado;
+  }
+
+  async function girar(evento) {
     const boton = evento.currentTarget;
     boton.disabled = true;
-    boton.textContent = 'Abriendo…';
+    boton.textContent = 'Girando…';
     try {
-      const r = await api('POST', '/j/' + token + '/revelar');
-      const tema = await cargarTema(r.tema);
-      const alias = tema.porId[r.alias_id] || { nombre: r.alias_id, emoji: '🎁' };
-      pintar(
-        cabeza(),
-        h('section', { class: 'boleto-cuerpo destino' },
-          h('p', { class: 'destino-titulo' }, 'Le das regalo a'),
-          h('p', { class: 'bandera', role: 'img', 'aria-label': 'Bandera de ' + alias.nombre }, alias.emoji),
-          h('h2', { class: 'pais' }, alias.nombre),
-          r.nombre ? h('p', { class: 'persona' }, r.nombre) : null,
-          nota(),
-          h('p', { class: 'pista' }, 'Puedes volver a abrir tu enlace cuando quieras: siempre te saldrá la misma persona.'),
-          h('button', { class: 'boton', type: 'button', onclick: bienvenida }, 'Ocultar'))
-      );
-      confeti();
+      await pedirResultado();
     } catch (e) {
-      if (e.estado === 404) error(e.message);
-      else {
-        boton.disabled = false;
-        boton.textContent = 'Descubrir mi amigo secreto';
-        boton.after(h('p', { class: 'error' }, e.message));
-      }
+      if (e.estado === 404) { error(e.message); return; }
+      boton.disabled = false;
+      boton.textContent = 'Girar la ruleta';
+      boton.after(h('p', { class: 'error' }, e.message));
+      return;
     }
+    if (pocoMovimiento) { mostrar(true); return; }
+
+    const ficha = app.querySelector('.ruleta-ficha');
+    const ruleta = app.querySelector('.ruleta');
+    ruleta.classList.add('girando');
+    const candidatos = (info.alias || []).filter((id) => id !== resultado.alias_id);
+    let anterior = null;
+    let espera = 70;
+    const paso = () => {
+      if (espera > 460) {
+        ruleta.classList.remove('girando');
+        ponerFicha(ficha, resultado.alias_id);
+        ruleta.classList.add('gano');
+        setTimeout(() => mostrar(true), 900);
+        return;
+      }
+      let id = anterior;
+      for (let i = 0; i < 5 && id === anterior && candidatos.length > 1; i++) {
+        id = candidatos[Math.floor(Math.random() * candidatos.length)];
+      }
+      anterior = id || resultado.alias_id;
+      ponerFicha(ficha, anterior);
+      espera *= 1.13;
+      setTimeout(paso, espera);
+    };
+    paso();
+  }
+
+  function ponerFicha(ficha, id) {
+    const a = alias(id);
+    const nueva = h('div', { class: 'ruleta-ficha entra' }, h('span', { class: 'ruleta-bandera' }, a.emoji), h('span', { class: 'ruleta-pais' }, a.nombre));
+    ficha.replaceChildren(...nueva.childNodes);
+    ficha.classList.remove('entra');
+    void ficha.offsetWidth;
+    ficha.classList.add('entra');
+  }
+
+  async function mostrar(conFiesta) {
+    try {
+      await pedirResultado();
+    } catch (e) { error(e.message); return; }
+    const a = alias(resultado.alias_id);
+    pintar(
+      cabeza(),
+      h('section', { class: 'boleto-cuerpo destino' },
+        h('p', { class: 'destino-titulo' }, 'Le das regalo a'),
+        h('p', { class: 'bandera' + (conFiesta ? ' llega' : ''), role: 'img', 'aria-label': 'Bandera de ' + a.nombre }, a.emoji),
+        h('h2', { class: 'pais' }, a.nombre),
+        resultado.nombre ? h('p', { class: 'persona' }, resultado.nombre) : null,
+        nota(),
+        h('p', { class: 'pista' }, 'Cada vez que abras tu enlace verás a esta misma persona.'),
+        h('button', { class: 'boton', type: 'button', onclick: oculto }, 'Ocultar'))
+    );
+    if (conFiesta) confeti();
   }
 
   function caer(simbolos, cantidad, clase) {
@@ -85,12 +154,18 @@
   }
 
   function confeti() {
-    caer(['🎉', '⭐', '🎊', '✨', '🎁'], 26, 'confeti');
+    caer(['🎉', '⭐', '🎊', '✨', '🎁'], 28, 'confeti');
   }
 
   caer(['❄', '•', '❅', '•'], 26, 'copo');
 
   api('GET', '/j/' + token)
-    .then((datos) => { info = datos; bienvenida(); })
+    .then(async (datos) => {
+      info = datos;
+      document.title = info.evento;
+      tema = await cargarTema(info.tema);
+      // Quien ya giró la ruleta ve directamente a su amigo secreto.
+      if (info.consulto) mostrar(false); else bienvenida();
+    })
     .catch((e) => error(e.message));
 })();

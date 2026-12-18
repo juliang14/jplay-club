@@ -61,9 +61,10 @@ Con GitHub Actions: `.github/workflows/deploy.yml` despliega al hacer push a `ma
 
 1. Entrar a `/admin`.
 2. En **Datos del evento**, poner nombre y nota (ej. la cuota del regalo).
-3. En **Pegar una lista**, pegar el mensaje del grupo tal cual (líneas como `1. Julián — Colombia` bajo los títulos Adultos y Niños). También acepta `Nombre; adulto o niño; País; quién recibe; WhatsApp`.
+3. En **Pegar una lista**, pegar el mensaje del grupo tal cual (líneas como `1. Julián — Colombia` bajo los títulos Adultos y Niños). También acepta `Nombre; adulto o niño; País; nombre del tutor; WhatsApp`.
 4. Definir **exclusiones** si aplica y tocar **Sortear ahora**.
-5. Por cada persona, tocar **Enviar**: abre tu WhatsApp con el mensaje listo. Si guardaste su número abre el chat directo; si no, eliges el contacto.
+5. Tocar **Enviar** por cada destinatario: abre WhatsApp (WhatsApp Web en el computador) con el mensaje listo. Un tutor recibe un solo mensaje con su enlace y el de las personas a su cargo.
+6. Si entra o sale alguien, **Cambiar** en los pasos 1 o 2 vuelve a edición; el sorteo se repite y los enlaces anteriores dejan de servir.
 
 ## Seguridad
 

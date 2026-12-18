@@ -121,9 +121,82 @@
     return h('td', { 'data-t': titulo }, hijos);
   }
 
-  function celdaRecibe(p) {
-    if (!p.responsable && !p.telefono) return h('span', { class: 'tenue' }, 'La misma persona, eliges el contacto');
-    return [h('span', {}, p.responsable || 'La misma persona'), p.telefono ? h('small', {}, 'WhatsApp ' + verTelefono(p.telefono)) : null];
+  const porId = (id) => estado.participantes.find((x) => x.id === id) || null;
+  const aCargoDe = (id) => estado.participantes.filter((x) => x.tutor_id === id);
+
+  /** Bandera + nombre: así se muestra una persona en todo el panel. */
+  function persona(p, fuerte) {
+    return h('span', { class: 'pais-celda' },
+      h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji),
+      fuerte ? h('strong', {}, p.nombre) : h('span', {}, p.nombre));
+  }
+
+  /**
+   * Campo con buscador: se escribe para filtrar y se elige de la lista.
+   * opciones: [{ id, texto, emoji, detalle, bloqueada }]
+   */
+  function buscador(opciones, valorInicial, textoVacio) {
+    let valor = valorInicial == null ? '' : String(valorInicial);
+    let activa = -1;
+    let visibles = [];
+    const etiqueta = (o) => (o.emoji ? o.emoji + ' ' : '') + o.texto;
+    const inicial = opciones.find((o) => String(o.id) === valor);
+    const entrada = h('input', { type: 'text', role: 'combobox', autocomplete: 'off', 'aria-expanded': 'false', placeholder: textoVacio, value: inicial ? etiqueta(inicial) : '' });
+    const lista = h('ul', { class: 'buscador-lista', role: 'listbox', hidden: true });
+    const caja = h('div', { class: 'buscador' }, entrada, lista);
+
+    function elegir(o) {
+      valor = String(o.id);
+      entrada.value = o.id === '' ? '' : etiqueta(o);
+      cerrar();
+    }
+    function cerrar() { lista.hidden = true; entrada.setAttribute('aria-expanded', 'false'); activa = -1; }
+    function abrir(filtrar) {
+      const q = filtrar ? sinTildes(entrada.value.replace(/^[^\p{L}\p{N}]+/u, '')) : '';
+      visibles = opciones.filter((o) => !q || sinTildes(o.texto).includes(q));
+      activa = visibles.findIndex((o) => !o.bloqueada);
+      lista.replaceChildren(...(visibles.length ? visibles.map((o, i) => h('li', {
+        role: 'option', class: (o.bloqueada ? 'bloqueada ' : '') + (i === activa ? 'activa' : ''), 'aria-disabled': o.bloqueada ? 'true' : null,
+        onmousedown: (ev) => { ev.preventDefault(); if (!o.bloqueada) elegir(o); },
+      }, o.emoji ? h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, o.emoji) : null, h('span', {}, o.texto), o.detalle ? h('small', {}, o.detalle) : null))
+        : [h('li', { class: 'bloqueada' }, 'Nada coincide con «' + entrada.value + '»')]));
+      lista.hidden = false;
+      entrada.setAttribute('aria-expanded', 'true');
+    }
+    function mover(d) {
+      if (lista.hidden) { abrir(false); return; }
+      for (let i = 0, n = activa; i < visibles.length; i++) {
+        n = (n + d + visibles.length) % visibles.length;
+        if (!visibles[n].bloqueada) { activa = n; break; }
+      }
+      [...lista.children].forEach((li, i) => li.classList.toggle('activa', i === activa));
+      if (lista.children[activa]) lista.children[activa].scrollIntoView({ block: 'nearest' });
+    }
+    entrada.addEventListener('focus', () => { entrada.select(); abrir(false); });
+    entrada.addEventListener('input', () => { valor = ''; abrir(true); });
+    entrada.addEventListener('blur', () => {
+      const o = opciones.find((x) => String(x.id) === valor);
+      entrada.value = o && o.id !== '' ? etiqueta(o) : '';
+      cerrar();
+    });
+    entrada.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); mover(1); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); mover(-1); }
+      else if (ev.key === 'Enter' && !lista.hidden) { ev.preventDefault(); if (visibles[activa] && !visibles[activa].bloqueada) elegir(visibles[activa]); }
+      else if (ev.key === 'Escape' && !lista.hidden) { ev.preventDefault(); ev.stopPropagation(); cerrar(); }
+    });
+    return { el: caja, entrada, valor: () => valor };
+  }
+
+  function opcionesTutor(propio) {
+    return [{ id: '', texto: 'Sin tutor: recibe su propio enlace' }].concat(
+      estado.participantes
+        .filter((x) => !propio || x.id !== propio.id)
+        .map((x) => ({
+          id: x.id, texto: x.nombre, emoji: alias(x.alias_id).emoji,
+          detalle: x.tutor_id ? 'Ya tiene tutor' : (x.categoria === 'nino' ? 'Niño' : ''),
+          bloqueada: !!x.tutor_id,
+        })));
   }
 
   // ---------- Pantalla principal ----------
@@ -141,7 +214,7 @@
         pasos(borrador),
         borrador ? seccionParticipantes() : seccionEnvio(),
         borrador ? seccionExclusiones() : null,
-        borrador ? seccionSortear() : seccionReinicio())
+        borrador ? seccionSortear() : null)
     );
     window.scrollTo(0, y);
   }
@@ -195,8 +268,29 @@
       ['Sorteo', borrador ? 'Pendiente' : 'Generado', borrador ? (n >= 3 ? 'actual' : '') : 'hecho'],
       ['Envío', borrador ? 'Después de sortear' : enviados + ' de ' + n, borrador ? '' : (enviados === n ? 'hecho' : 'actual')],
     ];
-    return h('ol', { class: 'pasos' }, lista.map(([nombre, detalle, clase]) =>
-      h('li', { class: clase }, h('strong', {}, nombre), h('span', {}, detalle))));
+    return h('ol', { class: 'pasos' }, lista.map(([nombre, detalle, clase], i) =>
+      h('li', { class: clase },
+        h('strong', {}, nombre), h('span', {}, detalle),
+        !borrador && i < 2 ? h('button', { class: 'enlace', type: 'button', onclick: modalVolver }, 'Cambiar') : null)));
+  }
+
+  // Volver a editar participantes o exclusiones: el sorteo actual deja de valer.
+  function modalVolver() {
+    const enviados = estado.participantes.filter((p) => p.enviado).length;
+    const consultaron = estado.participantes.filter((p) => p.consulto).length;
+    const hayRiesgo = enviados > 0 || consultaron > 0;
+    const confirmacion = h('input', { type: 'text', autocomplete: 'off', placeholder: 'REINICIAR' });
+    abrirModal('Cambiar participantes o exclusiones',
+      h('form', {
+        class: 'formulario',
+        onsubmit: (ev) => { ev.preventDefault(); accion('POST', 'reinicio', { confirmacion: hayRiesgo ? confirmacion.value : 'REINICIAR' }, 'Puedes editar. Al terminar, sortea de nuevo.'); },
+      },
+      h('p', {}, 'Vuelves a los pasos 1 y 2 con todo lo que ya cargaste. El sorteo actual se borra y, cuando termines, se hace uno nuevo.'),
+      hayRiesgo ? h('p', { class: 'error' }, 'Ya enviaste ' + enviados + (enviados === 1 ? ' enlace' : ' enlaces') + ' y ' + consultaron + (consultaron === 1 ? ' persona giró' : ' personas giraron') + ' la ruleta. Esos enlaces dejarán de servir y tendrás que enviar todos otra vez.') : h('p', { class: 'ayuda' }, 'Aún no has enviado ningún enlace, así que nadie se ve afectado.'),
+      hayRiesgo ? h('label', {}, 'Para confirmar, escribe REINICIAR', confirmacion) : null,
+      h('div', { class: 'acciones' },
+        h('button', { class: 'boton ' + (hayRiesgo ? 'peligro' : 'primario'), type: 'submit' }, 'Volver a editar'),
+        h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar'))));
   }
 
   // ---------- Participantes ----------
@@ -214,12 +308,13 @@
       lista.length
         ? h('div', { class: 'tabla-marco' }, h('table', { class: 'tabla' },
           h('thead', {}, h('tr', {},
-            h('th', {}, tema.etiqueta), h('th', {}, 'Nombre'), h('th', {}, 'Categoría'), h('th', {}, 'Quién recibe el enlace'), h('th', { class: 'derecha' }, 'Acciones'))),
+            h('th', {}, tema.etiqueta), h('th', {}, 'Nombre'), h('th', {}, 'Categoría'), h('th', {}, 'WhatsApp'), h('th', {}, 'Tutor'), h('th', { class: 'derecha' }, 'Acciones'))),
           h('tbody', {}, lista.map((p) => h('tr', {},
             celda(tema.etiqueta, h('span', { class: 'pais-celda' }, h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji), alias(p.alias_id).nombre)),
             celda('Nombre', h('strong', {}, p.nombre)),
             celda('Categoría', p.categoria === 'nino' ? 'Niño' : 'Adulto'),
-            celda('Quién recibe', celdaRecibe(p)),
+            celda('WhatsApp', p.telefono ? verTelefono(p.telefono) : h('span', { class: 'tenue' }, 'Sin número')),
+            celda('Tutor', p.tutor_id && porId(p.tutor_id) ? persona(porId(p.tutor_id)) : h('span', { class: 'tenue' }, 'Sin tutor')),
             h('td', { class: 'derecha celda-acciones' },
               h('button', { class: 'enlace', type: 'button', onclick: () => modalPersona(p) }, 'Editar'),
               h('button', { class: 'enlace rojo', type: 'button', onclick: () => modalQuitar(p) }, 'Quitar')))))))
@@ -232,31 +327,29 @@
     const categoria = h('select', {},
       h('option', { value: 'adulto', selected: !p || p.categoria === 'adulto' }, 'Adulto'),
       h('option', { value: 'nino', selected: !!p && p.categoria === 'nino' }, 'Niño'));
-    const pais = h('select', { required: true },
-      h('option', { value: '' }, 'Elegir…'),
-      tema.alias.map((a) => h('option', { value: a.id, selected: !!p && a.id === p.alias_id, disabled: usados.has(a.id) && !(p && a.id === p.alias_id) }, a.emoji + ' ' + a.nombre + (usados.has(a.id) && !(p && a.id === p.alias_id) ? ' (ya asignado)' : ''))));
-    const responsable = h('input', { type: 'text', maxLength: 60, placeholder: 'La misma persona', value: p ? p.responsable : '' });
+    const pais = buscador(tema.alias.map((a) => {
+      const ocupado = usados.has(a.id) && !(p && a.id === p.alias_id);
+      return { id: a.id, texto: a.nombre, emoji: a.emoji, detalle: ocupado ? 'Ya asignado' : '', bloqueada: ocupado };
+    }), p ? p.alias_id : '', 'Escribe para buscar');
     const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: p ? verTelefono(p.telefono) : '' });
-    abrirModal(p ? 'Editar a ' + p.nombre : 'Agregar persona',
+    const tutor = buscador(opcionesTutor(p), p ? (p.tutor_id || '') : '', 'Sin tutor');
+    abrirModal(p ? 'Editar a ' + alias(p.alias_id).emoji + ' ' + p.nombre : 'Agregar persona',
       h('form', {
         class: 'formulario',
         onsubmit: (ev) => {
           ev.preventDefault();
-          const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.value, responsable: responsable.value, telefono: telefono.value };
+          if (!pais.valor()) { avisar('Elige el ' + tema.etiqueta.toLowerCase() + ' de la lista.', true); pais.entrada.focus(); return; }
+          const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.valor(), telefono: telefono.value, tutor_id: tutor.valor() || null };
           if (p) accion('PUT', 'participantes/' + p.id, datos, 'Cambios guardados');
-          else accion('POST', 'participantes', datos, nombre.value.trim() + ' ya participa');
+          else accion('POST', 'participantes', datos, alias(datos.alias_id).emoji + ' ' + nombre.value.trim() + ' ya participa');
         },
       },
       h('label', {}, 'Nombre', nombre),
       h('div', { class: 'campos' },
-        h('label', {}, 'Categoría', categoria),
-        h('label', {}, tema.etiqueta, pais)),
-      h('fieldset', { class: 'recibe' },
-        h('legend', {}, '¿Quién recibe el enlace? (opcional)'),
-        h('p', { class: 'ayuda' }, 'Llénalo si el enlace va a otra persona, como la mamá de un niño. Con el número, «Enviar» abre su chat directamente.'),
-        h('div', { class: 'campos' },
-          h('label', {}, 'Nombre de quien lo recibe', responsable),
-          h('label', {}, 'Su número de WhatsApp', telefono))),
+        h('label', {}, tema.etiqueta, pais.el),
+        h('label', {}, 'Categoría', categoria)),
+      h('label', {}, 'Su WhatsApp (opcional)', telefono, h('small', { class: 'ayuda' }, 'Con el número, «Enviar» abre su chat directamente. Sin número, eliges el contacto en WhatsApp.')),
+      h('label', {}, 'Tutor (opcional)', tutor.el, h('small', { class: 'ayuda' }, 'Para niños o personas sin WhatsApp: el tutor recibe un solo mensaje con su enlace y el de quienes tiene a cargo.')),
       h('div', { class: 'acciones' },
         h('button', { class: 'boton primario', type: 'submit' }, p ? 'Guardar cambios' : 'Agregar persona'),
         h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar'))));
@@ -264,8 +357,10 @@
   }
 
   function modalQuitar(p) {
-    abrirModal('Quitar a ' + p.nombre,
-      h('p', {}, p.nombre + ' dejará de participar y ' + alias(p.alias_id).nombre + ' quedará libre.'),
+    const cargo = aCargoDe(p.id);
+    abrirModal('Quitar a ' + alias(p.alias_id).emoji + ' ' + p.nombre,
+      h('p', {}, p.nombre + ' dejará de participar y ' + alias(p.alias_id).emoji + ' ' + alias(p.alias_id).nombre + ' quedará libre.'),
+      cargo.length ? h('p', { class: 'error' }, 'Es tutor de ' + cargo.map((x) => x.nombre).join(', ') + ', que quedarán sin tutor.') : null,
       h('div', { class: 'acciones' },
         h('button', { class: 'boton peligro', type: 'button', onclick: () => accion('DELETE', 'participantes/' + p.id, undefined, p.nombre + ' ya no participa') }, 'Quitar a ' + p.nombre),
         h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar')));
@@ -280,12 +375,12 @@
     for (const cruda of texto.split('\n')) {
       const linea = cruda.trim();
       if (!linea) continue;
-      let nombre; let pais; let resp = ''; let tel = ''; let cat = categoria;
+      let nombre; let pais; let tutor = ''; let tel = ''; let cat = categoria;
       if (linea.includes(';')) {
         const partes = linea.split(';').map((x) => x.trim());
         [nombre, , pais] = partes;
         cat = sinTildes(partes[1] || '').startsWith('n') ? 'nino' : 'adulto';
-        resp = partes[3] || '';
+        tutor = partes[3] || '';
         tel = partes[4] || '';
       } else {
         const m = linea.match(/^\s*(?:\d+[.)]|[-•*])?\s*(.+?)\s+[—–-]\s+(.+)$/u);
@@ -300,7 +395,7 @@
       }
       const aliasId = porNombre[sinTildes(soloTexto(pais))];
       if (!aliasId) throw new Error('No reconozco «' + soloTexto(pais) + '» en la línea de ' + nombre + '.');
-      lista.push({ nombre, categoria: cat, alias_id: aliasId, responsable: resp, telefono: tel });
+      lista.push({ nombre, categoria: cat, alias_id: aliasId, tutor, telefono: tel });
     }
     return lista;
   }
@@ -346,7 +441,7 @@
               else g.miembros = g.miembros.filter((x) => x !== p.id);
               pintar();
             },
-          }), h('span', {}, p.nombre)))))),
+          }), h('span', {}, alias(p.alias_id).emoji + ' ' + p.nombre)))))),
       sinGuardar ? h('div', { class: 'acciones' },
         h('button', { class: 'boton primario', type: 'button', onclick: () => accion('PUT', 'exclusiones', { grupos }, 'Exclusiones guardadas') }, 'Guardar exclusiones')) : null);
   }
@@ -363,10 +458,28 @@
   }
 
   // ---------- Envío ----------
+  // Un solo mensaje por destinatario: su enlace y, si es tutor, el de cada persona a su cargo.
   function mensajeWhatsApp(p) {
-    const saludo = p.responsable ? 'Hola ' + p.responsable + ', este es el enlace de ' + p.nombre : '¡Hola ' + p.nombre + '! Este es tu enlace personal';
-    return '🎄 ' + saludo + ' para el ' + estado.evento.nombre + '.\n'
-      + 'Ábrelo y gira la ruleta para saber a quién le das regalo. Es solo para ti, no lo reenvíes 🤫\n' + p.enlace;
+    const ev = estado.evento;
+    const cargo = aCargoDe(p.id);
+    const lineas = [
+      '🎄✨ *' + ev.nombre + '* ✨🎄',
+      '',
+      '¡Hola, *' + p.nombre + '*! ' + alias(p.alias_id).emoji,
+      'Llegó el momento: tu amigo secreto ya te está esperando 🎁',
+      '',
+      '🎡 Abre tu enlace y *gira la ruleta* para descubrir a quién le das regalo:',
+      '👉 ' + p.enlace,
+    ];
+    if (cargo.length) {
+      lineas.push('', '🧑‍🤝‍🧑 *También tienes ' + (cargo.length === 1 ? 'un enlace' : cargo.length + ' enlaces') + ' a tu cargo.* Ábrelos por separado, con cada uno:');
+      cargo.forEach((c) => lineas.push('', alias(c.alias_id).emoji + ' *' + c.nombre + '*', '👉 ' + c.enlace));
+    }
+    lineas.push('');
+    if (ev.nota) lineas.push('💰 ' + ev.nota);
+    lineas.push('🤫 ' + (cargo.length ? 'Cada enlace es personal: no los reenvíes ni los muestres.' : 'Es solo para ti: no lo reenvíes ni lo muestres.'));
+    lineas.push('', '¡Que empiece el juego! 🌟');
+    return lineas.join('\n');
   }
 
   // En un computador se usa WhatsApp Web; en el celular, el enlace que abre la app.
@@ -388,93 +501,99 @@
     return h('div', { class: 'medidor' }, h('p', {}, h('strong', {}, valor + ' de ' + total), ' ' + etiqueta), b);
   }
 
+  function pastillaEstado(p) {
+    const tutor = p.tutor_id ? porId(p.tutor_id) : null;
+    if (p.consulto) return h('span', { class: 'pastilla ok' }, 'Giró la ruleta el ' + fecha(p.primera_consulta));
+    if (p.enviado) return h('span', { class: 'pastilla espera' }, tutor ? 'Enviado a ' + tutor.nombre + ', sin abrir' : 'Enviado, sin abrir');
+    return h('span', { class: 'pastilla nada' }, tutor ? 'Sin enviar a ' + tutor.nombre : 'Sin enviar');
+  }
+
   function seccionEnvio() {
     const todos = estado.participantes;
+    const destinatarios = todos.filter((p) => !p.tutor_id || !porId(p.tutor_id));
     const enviados = todos.filter((p) => p.enviado).length;
     const consultaron = todos.filter((p) => p.consulto).length;
-    const siguiente = todos.find((p) => !p.enviado);
+    const siguiente = destinatarios.find((p) => !p.enviado);
     const filtros = [
       ['todos', 'Todos', todos.length],
       ['sin-enviar', 'Sin enviar', todos.length - enviados],
-      ['sin-consultar', 'Sin consultar', todos.length - consultaron],
+      ['sin-consultar', 'Sin girar la ruleta', todos.length - consultaron],
     ];
-    const lista = todos.filter((p) => filtro === 'todos' || (filtro === 'sin-enviar' ? !p.enviado : !p.consulto));
+    const pasa = (p) => filtro === 'todos' || (filtro === 'sin-enviar' ? !p.enviado : !p.consulto);
+    // Cada destinatario va seguido de las personas que tiene a cargo.
+    const filas = [];
+    destinatarios.forEach((d) => {
+      if (pasa(d)) filas.push(d);
+      aCargoDe(d.id).forEach((c) => { if (pasa(c)) filas.push(c); });
+    });
     return h('section', { class: 'bloque' },
       h('div', { class: 'bloque-cabeza' },
         h('div', {}, h('h2', {}, 'Envío y seguimiento'),
-          h('p', {}, esMovil ? '«Enviar» abre WhatsApp con el mensaje listo.' : '«Enviar» abre WhatsApp Web con el mensaje listo; solo falta presionar Enter.'))),
+          h('p', {}, (esMovil ? '«Enviar» abre WhatsApp con el mensaje listo.' : '«Enviar» abre WhatsApp Web con el mensaje listo; solo falta presionar Enter.') + ' Son ' + destinatarios.length + ' mensajes para ' + todos.length + ' personas.'))),
       h('div', { class: 'medidores' },
         barra('enlaces enviados', enviados, todos.length, 'azul'),
         barra('personas ya giraron la ruleta', consultaron, todos.length, 'verde')),
       siguiente
         ? h('div', { class: 'siguiente' },
-          h('p', {}, 'Sigue ', h('strong', {}, siguiente.nombre), siguiente.responsable ? ' (lo recibe ' + siguiente.responsable + ')' : '', siguiente.telefono ? '' : '. No tiene número guardado: eliges el contacto en WhatsApp.'),
-          botonEnviar(siguiente, 'Enviar a ' + (siguiente.responsable || siguiente.nombre), 'boton primario'))
-        : h('p', { class: 'listo' }, 'Todos los enlaces están enviados.'),
+          h('p', {}, 'Sigue ', persona(siguiente, true),
+            aCargoDe(siguiente.id).length ? [' con ', aCargoDe(siguiente.id).map((c, i) => [i ? ', ' : '', persona(c)])] : null,
+            siguiente.telefono ? '' : '. Sin número guardado: eliges el contacto en WhatsApp.'),
+          botonEnviar(siguiente, 'Enviar a ' + siguiente.nombre, 'boton primario'))
+        : h('p', { class: 'listo' }, '✅ Todos los enlaces están enviados.'),
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Filtrar la lista' }, filtros.map(([id, nombre, cuenta]) =>
         h('button', { class: 'filtro' + (filtro === id ? ' activo' : ''), type: 'button', 'aria-pressed': String(filtro === id), onclick: () => { filtro = id; pintar(); } }, nombre + ' (' + cuenta + ')'))),
-      lista.length
+      filas.length
         ? h('div', { class: 'tabla-marco' }, h('table', { class: 'tabla' },
           h('thead', {}, h('tr', {},
-            h('th', {}, 'Persona'), h('th', {}, 'Quién recibe el enlace'), h('th', {}, 'Estado'), h('th', { class: 'derecha' }, 'Acciones'))),
-          h('tbody', {}, lista.map((p) => h('tr', {},
-            celda('Persona', h('span', { class: 'pais-celda' }, h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji), h('strong', {}, p.nombre))),
-            celda('Quién recibe', celdaRecibe(p), ' ', h('button', { class: 'enlace', type: 'button', onclick: () => modalContacto(p) }, 'Cambiar')),
-            celda('Estado', h('span', { class: 'pastilla ' + (p.consulto ? 'ok' : p.enviado ? 'espera' : 'nada') },
-              p.consulto ? 'Giró la ruleta el ' + fecha(p.primera_consulta) : p.enviado ? 'Enviado, sin abrir' : 'Sin enviar')),
-            h('td', { class: 'derecha celda-acciones' },
-              botonEnviar(p, p.enviado ? 'Reenviar' : 'Enviar', 'boton whatsapp'),
-              h('button', {
-                class: 'boton', type: 'button',
-                onclick: async () => {
-                  try { await navigator.clipboard.writeText(mensajeWhatsApp(p)); avisar('Mensaje de ' + p.nombre + ' copiado'); }
-                  catch (e) { avisar('No se pudo copiar el mensaje.', true); }
-                },
-              }, 'Copiar'),
-              p.enviado ? h('button', { class: 'enlace', type: 'button', onclick: () => accion('PUT', 'participantes/' + p.id, { enviado: false }) }, 'Marcar sin enviar') : null))))))
-        : h('p', { class: 'vacio' }, 'No queda nadie en esta lista.'));
+            h('th', {}, 'Persona'), h('th', {}, 'Recibe el mensaje'), h('th', {}, 'Estado'), h('th', { class: 'derecha' }, 'Acciones'))),
+          h('tbody', {}, filas.map((p) => {
+            const tutor = p.tutor_id ? porId(p.tutor_id) : null;
+            const cargo = aCargoDe(p.id);
+            return h('tr', { class: tutor ? 'a-cargo' : '' },
+              celda('Persona', persona(p, true)),
+              celda('Recibe el mensaje',
+                tutor ? [h('span', { class: 'tenue' }, 'Su tutor '), persona(tutor)]
+                  : [p.telefono ? 'WhatsApp ' + verTelefono(p.telefono) : h('span', { class: 'tenue' }, 'Eliges el contacto'),
+                    cargo.length ? h('small', {}, 'Incluye a ' + cargo.map((c) => alias(c.alias_id).emoji + ' ' + c.nombre).join(', ')) : null],
+                ' ', h('button', { class: 'enlace', type: 'button', onclick: () => modalContacto(p) }, 'Cambiar')),
+              celda('Estado', pastillaEstado(p)),
+              h('td', { class: 'derecha celda-acciones' },
+                tutor ? h('span', { class: 'tenue' }, 'Va en el mensaje de ' + tutor.nombre) : [
+                  botonEnviar(p, p.enviado ? 'Reenviar' : 'Enviar', 'boton whatsapp'),
+                  h('button', {
+                    class: 'boton', type: 'button',
+                    onclick: async () => {
+                      try { await navigator.clipboard.writeText(mensajeWhatsApp(p)); avisar('Mensaje de ' + p.nombre + ' copiado'); }
+                      catch (e) { avisar('No se pudo copiar el mensaje.', true); }
+                    },
+                  }, 'Copiar'),
+                  p.enviado ? h('button', { class: 'enlace', type: 'button', onclick: () => accion('PUT', 'participantes/' + p.id, { enviado: false }) }, 'Marcar sin enviar') : null,
+                ]));
+          }))))
+        : h('p', { class: 'vacio' }, 'No queda nadie en esta lista.'),
+      h('p', { class: 'ayuda' }, '¿Entró o salió alguien? ', h('button', { class: 'enlace', type: 'button', onclick: modalVolver }, 'Cambiar participantes o exclusiones')));
   }
 
   function modalContacto(p) {
-    const responsable = h('input', { type: 'text', maxLength: 60, placeholder: 'La misma persona', value: p.responsable });
     const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: verTelefono(p.telefono) });
-    abrirModal('Quién recibe el enlace de ' + p.nombre,
+    const esTutor = aCargoDe(p.id).length > 0;
+    const tutor = buscador(opcionesTutor(p), p.tutor_id || '', 'Sin tutor');
+    abrirModal('Cómo recibe su enlace ' + alias(p.alias_id).emoji + ' ' + p.nombre,
       h('form', {
         class: 'formulario',
         onsubmit: (ev) => {
           ev.preventDefault();
-          accion('PUT', 'participantes/' + p.id, { responsable: responsable.value, telefono: telefono.value }, 'Contacto guardado');
+          accion('PUT', 'participantes/' + p.id, esTutor ? { telefono: telefono.value } : { telefono: telefono.value, tutor_id: tutor.valor() || null }, 'Contacto guardado');
         },
       },
-      h('p', { class: 'ayuda' }, 'Déjalo vacío si lo recibe ' + p.nombre + ' y eliges el contacto en WhatsApp. Con el número, «Enviar» abre el chat directamente.'),
-      h('label', {}, 'Nombre de quien lo recibe', responsable),
-      h('label', {}, 'Su número de WhatsApp', telefono),
+      h('label', {}, 'Su WhatsApp (opcional)', telefono, h('small', { class: 'ayuda' }, 'Con el número, «Enviar» abre su chat directamente.')),
+      esTutor
+        ? h('p', { class: 'ayuda' }, 'Es tutor de ' + aCargoDe(p.id).map((c) => alias(c.alias_id).emoji + ' ' + c.nombre).join(', ') + ', así que no puede tener tutor.')
+        : h('label', {}, 'Tutor (opcional)', tutor.el, h('small', { class: 'ayuda' }, 'El tutor recibe un solo mensaje con su enlace y el de quienes tiene a cargo.')),
       h('div', { class: 'acciones' },
-        h('button', { class: 'boton primario', type: 'submit' }, 'Guardar contacto'),
+        h('button', { class: 'boton primario', type: 'submit' }, 'Guardar'),
         h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar'))));
-    responsable.focus();
-  }
-
-  function seccionReinicio() {
-    const consultaron = estado.participantes.filter((p) => p.consulto).length;
-    return h('section', { class: 'bloque discreto' },
-      h('div', { class: 'bloque-cabeza' },
-        h('div', {}, h('h2', {}, 'Reiniciar el sorteo'), h('p', {}, 'Solo si entra o sale alguien. Los enlaces enviados dejan de servir.')),
-        h('button', {
-          class: 'boton peligro', type: 'button',
-          onclick: () => {
-            const confirmacion = h('input', { type: 'text', autocomplete: 'off', placeholder: 'REINICIAR' });
-            abrirModal('Reiniciar el sorteo',
-              h('form', { class: 'formulario', onsubmit: (ev) => { ev.preventDefault(); accion('POST', 'reinicio', { confirmacion: confirmacion.value }, 'Sorteo reiniciado'); } },
-                h('p', {}, 'Todos los enlaces enviados dejan de servir. Tendrás que sortear y enviar de nuevo.'),
-                consultaron ? h('p', { class: 'error' }, consultaron + (consultaron === 1 ? ' persona ya vio' : ' personas ya vieron') + ' su resultado.') : null,
-                h('label', {}, 'Para confirmar, escribe REINICIAR', confirmacion),
-                h('div', { class: 'acciones' },
-                  h('button', { class: 'boton peligro', type: 'submit' }, 'Reiniciar sorteo'),
-                  h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar'))));
-            confirmacion.focus();
-          },
-        }, 'Reiniciar')));
+    telefono.focus();
   }
 
   cargar();

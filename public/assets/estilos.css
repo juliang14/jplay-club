@@ -286,6 +286,26 @@ details.bloque:not([open]) { display: block; }
 .siguiente { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; padding: 0.9rem 1rem; border-radius: 14px; background: #fff7df; border: 1.5px solid var(--oro); }
 .listo { padding: 0.8rem 1rem; border-radius: 14px; background: #d5efe5; color: #0c5a40; font-weight: 700; }
 
+/* Campo con buscador */
+.buscador { position: relative; }
+.buscador-lista {
+  position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px);
+  max-height: 15rem; overflow: auto; margin: 0; padding: 0.3rem; list-style: none;
+  background: #fff; border: 1.5px solid #c3cbdd; border-radius: 12px; box-shadow: 0 16px 30px -12px rgba(16, 27, 59, 0.45);
+  font-weight: 400;
+}
+.buscador-lista li { display: flex; align-items: center; gap: 0.55rem; padding: 0.45rem 0.6rem; border-radius: 8px; cursor: pointer; }
+.buscador-lista li small { margin-left: auto; color: var(--tinta-suave); font-size: 0.8rem; }
+.buscador-lista li.activa, .buscador-lista li:hover { background: #e8eefc; }
+.buscador-lista li.bloqueada { color: #98a1b8; cursor: not-allowed; background: none; }
+.buscador-lista li.bloqueada .bandera-chica { opacity: 0.45; }
+label small.ayuda { font-weight: 400; font-size: 0.875rem; }
+.tabla tr.a-cargo td:first-child { padding-left: 2rem; }
+.pasos li .enlace { color: inherit; font-size: 0.85rem; padding: 0.15rem 0 0; }
+.siguiente .pais-celda { vertical-align: middle; }
+.modal { overflow: visible; }
+.modal-cuerpo { max-height: calc(100vh - 8rem); overflow: auto; }
+
 /* Ventana de agregar y editar */
 .modal { width: min(34rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); padding: 0; border: 0; border-radius: 20px; color: var(--tinta); box-shadow: 0 30px 80px rgba(4, 9, 28, 0.5); }
 .modal::backdrop { background: rgba(16, 27, 59, 0.6); }
@@ -321,3 +341,5 @@ details.bloque:not([open]) { display: block; }
   .titulo h1 { font-size: 1.6rem; }
   .fila-acciones { flex-basis: 100%; }
 }
+.modal-cabeza { border-radius: 20px 20px 0 0; }
+.modal-cuerpo { border-radius: 0 0 20px 20px; background: #fff; }

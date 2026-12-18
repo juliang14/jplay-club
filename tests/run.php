@@ -78,22 +78,31 @@ $par = $app['participante'];
 comprobar(lanza(fn () => $org->sortear(), ErrorApp::class), 'no sortea con menos de 3 participantes');
 $lista = [];
 foreach (range(1, 17) as $i) {
-    $lista[] = ['nombre' => "Persona $i", 'categoria' => $i <= 9 ? 'adulto' : 'nino', 'alias_id' => "P$i", 'responsable' => ''];
+    $lista[] = ['nombre' => "Persona $i", 'categoria' => $i <= 9 ? 'adulto' : 'nino', 'alias_id' => "P$i"];
 }
 $org->importar($lista);
 comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Otra', 'categoria' => 'adulto', 'alias_id' => 'P1']), ErrorApp::class), 'no permite repetir país');
 comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Persona 1', 'categoria' => 'adulto', 'alias_id' => 'ZZ']), ErrorApp::class), 'no permite repetir nombre');
 comprobar(lanza(fn () => $org->importar([['nombre' => 'Nueva', 'categoria' => 'adulto', 'alias_id' => 'N1'], ['nombre' => 'Mala', 'categoria' => 'x', 'alias_id' => 'N2']]), ErrorApp::class)
     && count($org->estado('http://x')['participantes']) === 17, 'una importación con error no guarda nada');
+comprobar(lanza(fn () => $org->importar([['nombre' => 'Hija', 'categoria' => 'nino', 'alias_id' => 'H1', 'tutor' => 'Nadie Así']]), ErrorApp::class) && count($org->estado('http://x')['participantes']) === 17, 'importar con un tutor que no existe no guarda nada');
 
 $e = $org->estado('http://x');
 comprobar(!isset($e['participantes'][0]['enlace']), 'antes de sortear no hay enlaces');
 $primero = $e['participantes'][0]['id'];
-$org->editarParticipante($primero, ['responsable' => 'Mamá', 'telefono' => '300 123 4567']);
+$nino = $e['participantes'][10]['id'];
+$otroNino = $e['participantes'][11]['id'];
+$org->editarParticipante($primero, ['telefono' => '300 123 4567']);
 comprobar($org->estado('http://x')['participantes'][0]['telefono'] === '573001234567', 'un celular colombiano queda con el indicativo 57');
 $org->editarParticipante($primero, ['telefono' => '+1 (415) 555-0100']);
-comprobar($org->estado('http://x')['participantes'][0]['telefono'] === '14155550100' && $org->estado('http://x')['participantes'][0]['responsable'] === 'Mamá', 'acepta números con indicativo y conserva quién recibe');
+comprobar($org->estado('http://x')['participantes'][0]['telefono'] === '14155550100', 'acepta números con indicativo');
 comprobar(lanza(fn () => $org->editarParticipante($primero, ['telefono' => '123']), ErrorApp::class), 'rechaza un número demasiado corto');
+$org->editarParticipante($nino, ['tutor_id' => $primero]);
+$org->editarParticipante($otroNino, ['tutor_id' => $primero]);
+comprobar($org->estado('http://x')['participantes'][10]['tutor_id'] === $primero, 'un niño queda con su tutor');
+comprobar(lanza(fn () => $org->editarParticipante($nino, ['tutor_id' => $nino]), ErrorApp::class), 'nadie es su propio tutor');
+comprobar(lanza(fn () => $org->editarParticipante($e['participantes'][12]['id'], ['tutor_id' => $nino]), ErrorApp::class), 'quien tiene tutor no puede ser tutor');
+comprobar(lanza(fn () => $org->editarParticipante($primero, ['tutor_id' => $e['participantes'][1]['id']]), ErrorApp::class), 'quien es tutor no puede tener tutor');
 $idsReales = array_column($e['participantes'], 'id');
 $org->guardarGrupos([['nombre' => 'Pareja', 'miembros' => [$idsReales[0], $idsReales[1]]]]);
 $org->sortear();
@@ -101,8 +110,11 @@ $e = $org->estado('https://juegos.ejemplo.com');
 comprobar($e['evento']['estado'] === 'sorteado', 'el evento queda sorteado');
 comprobar(!str_contains(json_encode($e), 'recibe'), 'el panel no recibe asignaciones');
 comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Tarde', 'categoria' => 'adulto', 'alias_id' => 'T1']), ErrorApp::class), 'sorteo bloqueado: no se agregan participantes');
-$org->editarParticipante($primero, ['responsable' => 'Papá', 'telefono' => '']);
-comprobar($org->estado('http://x')['participantes'][0]['responsable'] === 'Papá', 'el contacto se puede corregir después de sortear');
+$org->editarParticipante($otroNino, ['tutor_id' => null]);
+comprobar($org->estado('http://x')['participantes'][11]['tutor_id'] === null, 'el tutor se puede corregir después de sortear');
+$org->editarParticipante($primero, ['enviado' => true]);
+$trasEnvio = $org->estado('http://x')['participantes'];
+comprobar($trasEnvio[0]['enviado'] && $trasEnvio[10]['enviado'] && !$trasEnvio[11]['enviado'], 'enviar al tutor marca también a quien tiene a cargo');
 comprobar(lanza(fn () => $org->editarParticipante($primero, ['nombre' => 'Otro', 'categoria' => 'adulto', 'alias_id' => 'P1']), ErrorApp::class), 'después de sortear no se cambia el nombre ni el país');
 
 $tokens = [];

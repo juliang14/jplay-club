@@ -80,22 +80,29 @@ final class RepositorioEvento
         return $s->fetch() ?: null;
     }
 
-    public function crearParticipante(int $eventoId, string $nombre, string $categoria, string $aliasId, string $responsable, string $telefono = ''): int
+    public function crearParticipante(int $eventoId, string $nombre, string $categoria, string $aliasId, string $telefono = '', ?int $tutorId = null): int
     {
-        $this->pdo->prepare('INSERT INTO participante (evento_id, clave_publica, nombre, categoria, alias_id, responsable, telefono) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$eventoId, Enlaces::nuevaClavePublica(), $nombre, $categoria, $aliasId, $responsable, $telefono]);
+        $this->pdo->prepare('INSERT INTO participante (evento_id, clave_publica, nombre, categoria, alias_id, telefono, tutor_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$eventoId, Enlaces::nuevaClavePublica(), $nombre, $categoria, $aliasId, $telefono, $tutorId]);
         return (int) $this->pdo->lastInsertId();
     }
 
-    public function actualizarParticipante(int $id, string $nombre, string $categoria, string $aliasId, string $responsable, string $telefono = ''): void
+    public function actualizarParticipante(int $id, string $nombre, string $categoria, string $aliasId, string $telefono = '', ?int $tutorId = null): void
     {
-        $this->pdo->prepare('UPDATE participante SET nombre = ?, categoria = ?, alias_id = ?, responsable = ?, telefono = ? WHERE id = ?')
-            ->execute([$nombre, $categoria, $aliasId, $responsable, $telefono, $id]);
+        $this->pdo->prepare('UPDATE participante SET nombre = ?, categoria = ?, alias_id = ?, telefono = ?, tutor_id = ? WHERE id = ?')
+            ->execute([$nombre, $categoria, $aliasId, $telefono, $tutorId, $id]);
     }
 
-    public function actualizarContacto(int $id, string $responsable, string $telefono): void
+    public function actualizarContacto(int $id, string $telefono, ?int $tutorId): void
     {
-        $this->pdo->prepare('UPDATE participante SET responsable = ?, telefono = ? WHERE id = ?')->execute([$responsable, $telefono, $id]);
+        $this->pdo->prepare('UPDATE participante SET telefono = ?, tutor_id = ? WHERE id = ?')->execute([$telefono, $tutorId, $id]);
+    }
+
+    public function tieneACargo(int $id): bool
+    {
+        $s = $this->pdo->prepare('SELECT COUNT(*) FROM participante WHERE tutor_id = ?');
+        $s->execute([$id]);
+        return (int) $s->fetchColumn() > 0;
     }
 
     public function eliminarParticipante(int $id): void
@@ -103,9 +110,11 @@ final class RepositorioEvento
         $this->pdo->prepare('DELETE FROM participante WHERE id = ?')->execute([$id]);
     }
 
+    /** Marca el envío de una persona y de quienes tiene a su cargo: van en el mismo mensaje. */
     public function marcarEnviado(int $id, bool $enviado): void
     {
-        $this->pdo->prepare('UPDATE participante SET enviado_en = ? WHERE id = ?')->execute([$enviado ? gmdate('c') : null, $id]);
+        $this->pdo->prepare('UPDATE participante SET enviado_en = ? WHERE id = ? OR tutor_id = ?')
+            ->execute([$enviado ? gmdate('c') : null, $id, $id]);
     }
 
     public function marcarConsulta(int $id): void

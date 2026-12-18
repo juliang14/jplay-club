@@ -35,8 +35,8 @@ final class ServicioOrganizador
                 'nombre' => $p['nombre'],
                 'categoria' => $p['categoria'],
                 'alias_id' => $p['alias_id'],
-                'responsable' => $p['responsable'],
                 'telefono' => $p['telefono'],
+                'tutor_id' => $p['tutor_id'] === null ? null : (int) $p['tutor_id'],
                 'enviado' => $p['enviado_en'] !== null,
                 'consulto' => $p['primera_consulta'] !== null,
                 'primera_consulta' => $p['primera_consulta'],
@@ -88,9 +88,10 @@ final class ServicioOrganizador
     public function agregarParticipante(array $d): int
     {
         $ev = $this->exigirBorrador();
-        [$nombre, $categoria, $alias, $responsable, $telefono] = $this->validarParticipante($d);
+        [$nombre, $categoria, $alias, $telefono] = $this->validarParticipante($d);
+        $tutor = $this->tutor($d['tutor_id'] ?? null, (int) $ev['id'], null, $nombre);
         try {
-            return $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $responsable, $telefono);
+            return $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $telefono, $tutor);
         } catch (\PDOException $e) {
             throw $this->errorDuplicado($e, $nombre);
         }
@@ -108,21 +109,21 @@ final class ServicioOrganizador
             $this->repo->marcarEnviado($id, (bool) $d['enviado']);
             return;
         }
-        // El contacto (quién recibe el enlace y su WhatsApp) se puede corregir aunque ya se haya sorteado.
-        if (array_diff(array_keys($d), ['responsable', 'telefono']) === [] && $d !== []) {
-            $this->repo->actualizarContacto(
-                $id,
-                $this->texto($d['responsable'] ?? $p['responsable'], 'El nombre de quien recibe', 0, 60),
-                $this->telefono($d['telefono'] ?? $p['telefono'], $p['nombre'])
-            );
+        // El contacto (WhatsApp y tutor) se puede corregir aunque ya se haya sorteado.
+        if ($d !== [] && array_diff(array_keys($d), ['telefono', 'tutor_id']) === []) {
+            $tutor = array_key_exists('tutor_id', $d)
+                ? $this->tutor($d['tutor_id'], (int) $ev['id'], $id, $p['nombre'])
+                : ($p['tutor_id'] === null ? null : (int) $p['tutor_id']);
+            $this->repo->actualizarContacto($id, $this->telefono($d['telefono'] ?? $p['telefono'], $p['nombre']), $tutor);
             return;
         }
         if ($ev['estado'] !== 'borrador') {
-            throw new ErrorApp('El sorteo ya está generado. Para cambiar participantes hay que reiniciarlo.', 409);
+            throw new ErrorApp('El sorteo ya está generado. Para cambiar participantes hay que volver a editar el evento.', 409);
         }
-        [$nombre, $categoria, $alias, $responsable, $telefono] = $this->validarParticipante($d);
+        [$nombre, $categoria, $alias, $telefono] = $this->validarParticipante($d);
+        $tutor = $this->tutor($d['tutor_id'] ?? null, (int) $ev['id'], $id, $nombre);
         try {
-            $this->repo->actualizarParticipante($id, $nombre, $categoria, $alias, $responsable, $telefono);
+            $this->repo->actualizarParticipante($id, $nombre, $categoria, $alias, $telefono, $tutor);
         } catch (\PDOException $e) {
             throw $this->errorDuplicado($e, $nombre);
         }
@@ -150,13 +151,31 @@ final class ServicioOrganizador
         $pdo = $this->repo->pdo();
         $pdo->beginTransaction();
         try {
+            $porNombre = [];
+            foreach ($this->repo->participantes((int) $ev['id']) as $existente) {
+                $porNombre[$this->clave($existente['nombre'])] = (int) $existente['id'];
+            }
+            $pendientes = [];
             foreach ($lista as $d) {
-                [$nombre, $categoria, $alias, $responsable, $telefono] = $this->validarParticipante($d);
+                [$nombre, $categoria, $alias, $telefono] = $this->validarParticipante($d);
                 try {
-                    $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $responsable, $telefono);
+                    $id = $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $telefono);
                 } catch (\PDOException $e) {
                     throw $this->errorDuplicado($e, $nombre);
                 }
+                $porNombre[$this->clave($nombre)] = $id;
+                $tutorNombre = trim((string) ($d['tutor'] ?? ''));
+                if ($tutorNombre !== '') {
+                    $pendientes[] = [$id, $nombre, $tutorNombre];
+                }
+            }
+            // Los tutores se enlazan al final, cuando ya existe toda la lista.
+            foreach ($pendientes as [$id, $nombre, $tutorNombre]) {
+                $tutorId = $porNombre[$this->clave($tutorNombre)] ?? null;
+                if ($tutorId === null) {
+                    throw new ErrorApp("El tutor «{$tutorNombre}» de «{$nombre}» no está entre los participantes.");
+                }
+                $this->repo->actualizarContacto($id, (string) $this->repo->participante($id)['telefono'], $this->tutor($tutorId, (int) $ev['id'], $id, $nombre));
             }
             $pdo->commit();
         } catch (\Throwable $e) {
@@ -270,14 +289,14 @@ final class ServicioOrganizador
     {
         $ev = $this->repo->eventoActual();
         if ($ev['estado'] !== 'borrador') {
-            throw new ErrorApp('El sorteo ya está generado. Para cambiar algo hay que reiniciarlo.', 409);
+            throw new ErrorApp('El sorteo ya está generado. Para cambiar algo hay que volver a editar el evento.', 409);
         }
         return $ev;
     }
 
     /**
      * @param array<string, mixed> $d
-     * @return array{string, string, string, string, string}
+     * @return array{string, string, string, string}
      */
     private function validarParticipante(array $d): array
     {
@@ -290,13 +309,39 @@ final class ServicioOrganizador
         if (preg_match('/^[A-Za-z0-9_-]{1,40}$/', $alias) !== 1) {
             throw new ErrorApp("Falta elegir el país de «{$nombre}».");
         }
-        return [
-            $nombre,
-            $categoria,
-            $alias,
-            $this->texto($d['responsable'] ?? '', 'El nombre de quien recibe', 0, 60),
-            $this->telefono($d['telefono'] ?? '', $nombre),
-        ];
+        return [$nombre, $categoria, $alias, $this->telefono($d['telefono'] ?? '', $nombre)];
+    }
+
+    /**
+     * Valida el tutor: otro participante del mismo evento. No se permiten cadenas
+     * (un tutor no puede tener tutor, y quien tiene personas a cargo no puede recibir uno).
+     */
+    private function tutor(mixed $valor, int $eventoId, ?int $propioId, string $nombre): ?int
+    {
+        if ($valor === null || $valor === '' || $valor === 0 || $valor === '0') {
+            return null;
+        }
+        $tutorId = (int) $valor;
+        $tutor = $this->repo->participante($tutorId);
+        if ($tutor === null || (int) $tutor['evento_id'] !== $eventoId) {
+            throw new ErrorApp("El tutor de «{$nombre}» no está entre los participantes.");
+        }
+        if ($propioId !== null && $tutorId === $propioId) {
+            throw new ErrorApp("«{$nombre}» no puede ser su propio tutor.");
+        }
+        if ($tutor['tutor_id'] !== null) {
+            throw new ErrorApp("«{$tutor['nombre']}» ya tiene tutor, así que no puede ser tutor de «{$nombre}».");
+        }
+        if ($propioId !== null && $this->repo->tieneACargo($propioId)) {
+            throw new ErrorApp("«{$nombre}» es tutor de otras personas, así que no puede tener tutor.");
+        }
+        return $tutorId;
+    }
+
+    private function clave(string $nombre): string
+    {
+        $sinTildes = strtr(mb_strtolower(trim($nombre)), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        return preg_replace('/\s+/u', ' ', $sinTildes) ?? $sinTildes;
     }
 
     /** Deja solo dígitos con indicativo de país. Un celular colombiano de 10 dígitos recibe el 57. */

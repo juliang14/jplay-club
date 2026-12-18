@@ -3,6 +3,7 @@
  "nombre": "Países",
  "etiqueta": "País",
  "revelacion": "Tu amigo secreto es",
+ "imagenes": "https://cdnjs.cloudflare.com/ajax/libs/flag-icons/7.3.2/flags/4x3/{id}.svg",
  "alias": [
   {
    "id": "DE",

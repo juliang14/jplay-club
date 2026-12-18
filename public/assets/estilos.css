@@ -343,3 +343,15 @@ label small.ayuda { font-weight: 400; font-size: 0.875rem; }
 }
 .modal-cabeza { border-radius: 20px 20px 0 0; }
 .modal-cuerpo { border-radius: 0 0 20px 20px; background: #fff; }
+
+/* Banderas como imagen (Windows no dibuja los emojis de banderas). */
+.bandera-img { display: inline-block; object-fit: cover; vertical-align: middle; background: #e2e7f2; box-shadow: 0 0 0 1px rgba(16, 27, 59, 0.14); }
+.bandera-chica.bandera-img { width: 1.9rem; height: 1.4rem; border-radius: 4px; flex: none; }
+.bandera-mini { font-size: 1rem; }
+.bandera-mini.bandera-img { width: 1.25rem; height: 0.92rem; border-radius: 3px; flex: none; }
+.bandera-grande { font-size: 6.5rem; line-height: 1.15; }
+.bandera-grande.bandera-img { width: 9.5rem; height: 7rem; border-radius: 12px; margin: 0.5rem 0 0.7rem; box-shadow: 0 0 0 1px rgba(16, 27, 59, 0.14), 0 14px 24px -14px rgba(16, 27, 59, 0.6); }
+.ruleta-bandera.bandera-img { width: 5.6rem; height: 4.1rem; border-radius: 8px; margin-bottom: 0.4rem; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.chip .bandera-mini { margin-right: -0.1rem; }
+.incluye .bandera-mini { vertical-align: -0.1em; }
+.modal-cabeza h2.pais-celda { gap: 0.5rem; flex-wrap: wrap; }

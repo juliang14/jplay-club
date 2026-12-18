@@ -48,6 +48,19 @@ async function cargarTema(id) {
   return temas[id];
 }
 
+/**
+ * Bandera (o ícono) de un alias. Usa la imagen del tema, porque Windows no dibuja
+ * los emojis de banderas; si la imagen no carga, deja el emoji.
+ */
+function bandera(tema, id, clase) {
+  const a = (tema && tema.porId[id]) || { nombre: id, emoji: '🏳️' };
+  const emoji = () => h('span', { class: clase, 'aria-hidden': 'true' }, a.emoji);
+  if (!tema || !tema.imagenes) return emoji();
+  const img = h('img', { class: clase + ' bandera-img', src: tema.imagenes.replace('{id}', String(id).toLowerCase()), alt: '', decoding: 'async' });
+  img.addEventListener('error', () => img.replaceWith(emoji()));
+  return img;
+}
+
 function sinTildes(texto) {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }

@@ -85,6 +85,7 @@
       return;
     }
     if (pocoMovimiento) { mostrar(true); return; }
+    if (tema.imagenes) (info.alias || []).concat(resultado.alias_id).forEach((id) => { new Image().src = tema.imagenes.replace('{id}', String(id).toLowerCase()); });
 
     const ficha = app.querySelector('.ruleta-ficha');
     const ruleta = app.querySelector('.ruleta');
@@ -114,8 +115,7 @@
 
   function ponerFicha(ficha, id) {
     const a = alias(id);
-    const nueva = h('div', { class: 'ruleta-ficha entra' }, h('span', { class: 'ruleta-bandera' }, a.emoji), h('span', { class: 'ruleta-pais' }, a.nombre));
-    ficha.replaceChildren(...nueva.childNodes);
+    ficha.replaceChildren(bandera(tema, id, 'ruleta-bandera'), h('span', { class: 'ruleta-pais' }, a.nombre));
     ficha.classList.remove('entra');
     void ficha.offsetWidth;
     ficha.classList.add('entra');
@@ -130,7 +130,7 @@
       cabeza(),
       h('section', { class: 'boleto-cuerpo destino' },
         h('p', { class: 'destino-titulo' }, 'Le das regalo a'),
-        h('p', { class: 'bandera' + (conFiesta ? ' llega' : ''), role: 'img', 'aria-label': 'Bandera de ' + a.nombre }, a.emoji),
+        h('p', { class: 'bandera' + (conFiesta ? ' llega' : ''), role: 'img', 'aria-label': 'Bandera de ' + a.nombre }, bandera(tema, resultado.alias_id, 'bandera-grande')),
         h('h2', { class: 'pais' }, a.nombre),
         resultado.nombre ? h('p', { class: 'persona' }, resultado.nombre) : null,
         nota(),

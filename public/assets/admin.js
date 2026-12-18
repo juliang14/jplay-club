@@ -27,9 +27,10 @@
   function abrirModal(titulo, ...contenido) {
     cerrarModal();
     modalError = h('p', { class: 'error', role: 'alert' });
-    modal = h('dialog', { class: 'modal', 'aria-label': titulo },
+    const partes = [].concat(titulo);
+    modal = h('dialog', { class: 'modal', 'aria-label': partes.filter((x) => typeof x === 'string').join(' ') },
       h('div', { class: 'modal-cabeza' },
-        h('h2', {}, titulo),
+        h('h2', { class: 'pais-celda' }, partes),
         h('button', { class: 'enlace', type: 'button', onclick: cerrarModal }, 'Cerrar')),
       h('div', { class: 'modal-cuerpo' }, contenido, modalError));
     modal.addEventListener('close', () => { if (modal) { modal.remove(); modal = null; } });
@@ -127,7 +128,7 @@
   /** Bandera + nombre: así se muestra una persona en todo el panel. */
   function persona(p, fuerte) {
     return h('span', { class: 'pais-celda' },
-      h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji),
+      bandera(tema, p.alias_id, 'bandera-chica'),
       fuerte ? h('strong', {}, p.nombre) : h('span', {}, p.nombre));
   }
 
@@ -139,7 +140,7 @@
     let valor = valorInicial == null ? '' : String(valorInicial);
     let activa = -1;
     let visibles = [];
-    const etiqueta = (o) => (o.emoji ? o.emoji + ' ' : '') + o.texto;
+    const etiqueta = (o) => o.texto;
     const inicial = opciones.find((o) => String(o.id) === valor);
     const entrada = h('input', { type: 'text', role: 'combobox', autocomplete: 'off', 'aria-expanded': 'false', placeholder: textoVacio, value: inicial ? etiqueta(inicial) : '' });
     const lista = h('ul', { class: 'buscador-lista', role: 'listbox', hidden: true });
@@ -158,7 +159,7 @@
       lista.replaceChildren(...(visibles.length ? visibles.map((o, i) => h('li', {
         role: 'option', class: (o.bloqueada ? 'bloqueada ' : '') + (i === activa ? 'activa' : ''), 'aria-disabled': o.bloqueada ? 'true' : null,
         onmousedown: (ev) => { ev.preventDefault(); if (!o.bloqueada) elegir(o); },
-      }, o.emoji ? h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, o.emoji) : null, h('span', {}, o.texto), o.detalle ? h('small', {}, o.detalle) : null))
+      }, o.alias ? bandera(tema, o.alias, 'bandera-chica') : null, h('span', {}, o.texto), o.detalle ? h('small', {}, o.detalle) : null))
         : [h('li', { class: 'bloqueada' }, 'Nada coincide con «' + entrada.value + '»')]));
       lista.hidden = false;
       entrada.setAttribute('aria-expanded', 'true');
@@ -193,7 +194,7 @@
       estado.participantes
         .filter((x) => !propio || x.id !== propio.id)
         .map((x) => ({
-          id: x.id, texto: x.nombre, emoji: alias(x.alias_id).emoji,
+          id: x.id, texto: x.nombre, alias: x.alias_id,
           detalle: x.tutor_id ? 'Ya tiene tutor' : (x.categoria === 'nino' ? 'Niño' : ''),
           bloqueada: !!x.tutor_id,
         })));
@@ -310,7 +311,7 @@
           h('thead', {}, h('tr', {},
             h('th', {}, tema.etiqueta), h('th', {}, 'Nombre'), h('th', {}, 'Categoría'), h('th', {}, 'WhatsApp'), h('th', {}, 'Tutor'), h('th', { class: 'derecha' }, 'Acciones'))),
           h('tbody', {}, lista.map((p) => h('tr', {},
-            celda(tema.etiqueta, h('span', { class: 'pais-celda' }, h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji), alias(p.alias_id).nombre)),
+            celda(tema.etiqueta, h('span', { class: 'pais-celda' }, bandera(tema, p.alias_id, 'bandera-chica'), alias(p.alias_id).nombre)),
             celda('Nombre', h('strong', {}, p.nombre)),
             celda('Categoría', p.categoria === 'nino' ? 'Niño' : 'Adulto'),
             celda('WhatsApp', p.telefono ? verTelefono(p.telefono) : h('span', { class: 'tenue' }, 'Sin número')),
@@ -329,11 +330,11 @@
       h('option', { value: 'nino', selected: !!p && p.categoria === 'nino' }, 'Niño'));
     const pais = buscador(tema.alias.map((a) => {
       const ocupado = usados.has(a.id) && !(p && a.id === p.alias_id);
-      return { id: a.id, texto: a.nombre, emoji: a.emoji, detalle: ocupado ? 'Ya asignado' : '', bloqueada: ocupado };
+      return { id: a.id, texto: a.nombre, alias: a.id, detalle: ocupado ? 'Ya asignado' : '', bloqueada: ocupado };
     }), p ? p.alias_id : '', 'Escribe para buscar');
     const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: p ? verTelefono(p.telefono) : '' });
     const tutor = buscador(opcionesTutor(p), p ? (p.tutor_id || '') : '', 'Sin tutor');
-    abrirModal(p ? 'Editar a ' + alias(p.alias_id).emoji + ' ' + p.nombre : 'Agregar persona',
+    abrirModal(p ? ['Editar a', bandera(tema, p.alias_id, 'bandera-chica'), p.nombre] : 'Agregar persona',
       h('form', {
         class: 'formulario',
         onsubmit: (ev) => {
@@ -341,7 +342,7 @@
           if (!pais.valor()) { avisar('Elige el ' + tema.etiqueta.toLowerCase() + ' de la lista.', true); pais.entrada.focus(); return; }
           const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.valor(), telefono: telefono.value, tutor_id: tutor.valor() || null };
           if (p) accion('PUT', 'participantes/' + p.id, datos, 'Cambios guardados');
-          else accion('POST', 'participantes', datos, alias(datos.alias_id).emoji + ' ' + nombre.value.trim() + ' ya participa');
+          else accion('POST', 'participantes', datos, nombre.value.trim() + ' ya participa');
         },
       },
       h('label', {}, 'Nombre', nombre),
@@ -358,8 +359,8 @@
 
   function modalQuitar(p) {
     const cargo = aCargoDe(p.id);
-    abrirModal('Quitar a ' + alias(p.alias_id).emoji + ' ' + p.nombre,
-      h('p', {}, p.nombre + ' dejará de participar y ' + alias(p.alias_id).emoji + ' ' + alias(p.alias_id).nombre + ' quedará libre.'),
+    abrirModal(['Quitar a', bandera(tema, p.alias_id, 'bandera-chica'), p.nombre],
+      h('p', {}, p.nombre + ' dejará de participar y ' + alias(p.alias_id).nombre + ' quedará libre.'),
       cargo.length ? h('p', { class: 'error' }, 'Es tutor de ' + cargo.map((x) => x.nombre).join(', ') + ', que quedarán sin tutor.') : null,
       h('div', { class: 'acciones' },
         h('button', { class: 'boton peligro', type: 'button', onclick: () => accion('DELETE', 'participantes/' + p.id, undefined, p.nombre + ' ya no participa') }, 'Quitar a ' + p.nombre),
@@ -441,7 +442,7 @@
               else g.miembros = g.miembros.filter((x) => x !== p.id);
               pintar();
             },
-          }), h('span', {}, alias(p.alias_id).emoji + ' ' + p.nombre)))))),
+          }), bandera(tema, p.alias_id, 'bandera-mini'), h('span', {}, p.nombre)))))),
       sinGuardar ? h('div', { class: 'acciones' },
         h('button', { class: 'boton primario', type: 'button', onclick: () => accion('PUT', 'exclusiones', { grupos }, 'Exclusiones guardadas') }, 'Guardar exclusiones')) : null);
   }
@@ -554,7 +555,7 @@
               celda('Recibe el mensaje',
                 tutor ? [h('span', { class: 'tenue' }, 'Su tutor '), persona(tutor)]
                   : [p.telefono ? 'WhatsApp ' + verTelefono(p.telefono) : h('span', { class: 'tenue' }, 'Eliges el contacto'),
-                    cargo.length ? h('small', {}, 'Incluye a ' + cargo.map((c) => alias(c.alias_id).emoji + ' ' + c.nombre).join(', ')) : null],
+                    cargo.length ? h('small', { class: 'incluye' }, 'Incluye a ', cargo.map((c, i) => [i ? ', ' : '', bandera(tema, c.alias_id, 'bandera-mini'), ' ' + c.nombre])) : null],
                 ' ', h('button', { class: 'enlace', type: 'button', onclick: () => modalContacto(p) }, 'Cambiar')),
               celda('Estado', pastillaEstado(p)),
               h('td', { class: 'derecha celda-acciones' },
@@ -578,7 +579,7 @@
     const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: verTelefono(p.telefono) });
     const esTutor = aCargoDe(p.id).length > 0;
     const tutor = buscador(opcionesTutor(p), p.tutor_id || '', 'Sin tutor');
-    abrirModal('Cómo recibe su enlace ' + alias(p.alias_id).emoji + ' ' + p.nombre,
+    abrirModal(['Cómo recibe su enlace', bandera(tema, p.alias_id, 'bandera-chica'), p.nombre],
       h('form', {
         class: 'formulario',
         onsubmit: (ev) => {
@@ -588,7 +589,7 @@
       },
       h('label', {}, 'Su WhatsApp (opcional)', telefono, h('small', { class: 'ayuda' }, 'Con el número, «Enviar» abre su chat directamente.')),
       esTutor
-        ? h('p', { class: 'ayuda' }, 'Es tutor de ' + aCargoDe(p.id).map((c) => alias(c.alias_id).emoji + ' ' + c.nombre).join(', ') + ', así que no puede tener tutor.')
+        ? h('p', { class: 'ayuda' }, 'Es tutor de ' + aCargoDe(p.id).map((c) => c.nombre).join(', ') + ', así que no puede tener tutor.')
         : h('label', {}, 'Tutor (opcional)', tutor.el, h('small', { class: 'ayuda' }, 'El tutor recibe un solo mensaje con su enlace y el de quienes tiene a cargo.')),
       h('div', { class: 'acciones' },
         h('button', { class: 'boton primario', type: 'submit' }, 'Guardar'),

@@ -1,0 +1,313 @@
+{
+ "id": "paises",
+ "nombre": "Países",
+ "etiqueta": "País",
+ "revelacion": "Tu amigo secreto es",
+ "alias": [
+  {
+   "id": "DE",
+   "nombre": "Alemania",
+   "emoji": "🇩🇪"
+  },
+  {
+   "id": "AR",
+   "nombre": "Argentina",
+   "emoji": "🇦🇷"
+  },
+  {
+   "id": "AU",
+   "nombre": "Australia",
+   "emoji": "🇦🇺"
+  },
+  {
+   "id": "AT",
+   "nombre": "Austria",
+   "emoji": "🇦🇹"
+  },
+  {
+   "id": "BO",
+   "nombre": "Bolivia",
+   "emoji": "🇧🇴"
+  },
+  {
+   "id": "BR",
+   "nombre": "Brasil",
+   "emoji": "🇧🇷"
+  },
+  {
+   "id": "BE",
+   "nombre": "Bélgica",
+   "emoji": "🇧🇪"
+  },
+  {
+   "id": "CA",
+   "nombre": "Canadá",
+   "emoji": "🇨🇦"
+  },
+  {
+   "id": "CL",
+   "nombre": "Chile",
+   "emoji": "🇨🇱"
+  },
+  {
+   "id": "CN",
+   "nombre": "China",
+   "emoji": "🇨🇳"
+  },
+  {
+   "id": "CO",
+   "nombre": "Colombia",
+   "emoji": "🇨🇴"
+  },
+  {
+   "id": "KR",
+   "nombre": "Corea del Sur",
+   "emoji": "🇰🇷"
+  },
+  {
+   "id": "CR",
+   "nombre": "Costa Rica",
+   "emoji": "🇨🇷"
+  },
+  {
+   "id": "HR",
+   "nombre": "Croacia",
+   "emoji": "🇭🇷"
+  },
+  {
+   "id": "CU",
+   "nombre": "Cuba",
+   "emoji": "🇨🇺"
+  },
+  {
+   "id": "DK",
+   "nombre": "Dinamarca",
+   "emoji": "🇩🇰"
+  },
+  {
+   "id": "EC",
+   "nombre": "Ecuador",
+   "emoji": "🇪🇨"
+  },
+  {
+   "id": "EG",
+   "nombre": "Egipto",
+   "emoji": "🇪🇬"
+  },
+  {
+   "id": "SV",
+   "nombre": "El Salvador",
+   "emoji": "🇸🇻"
+  },
+  {
+   "id": "ES",
+   "nombre": "España",
+   "emoji": "🇪🇸"
+  },
+  {
+   "id": "US",
+   "nombre": "Estados Unidos",
+   "emoji": "🇺🇸"
+  },
+  {
+   "id": "PH",
+   "nombre": "Filipinas",
+   "emoji": "🇵🇭"
+  },
+  {
+   "id": "FI",
+   "nombre": "Finlandia",
+   "emoji": "🇫🇮"
+  },
+  {
+   "id": "FR",
+   "nombre": "Francia",
+   "emoji": "🇫🇷"
+  },
+  {
+   "id": "GR",
+   "nombre": "Grecia",
+   "emoji": "🇬🇷"
+  },
+  {
+   "id": "GT",
+   "nombre": "Guatemala",
+   "emoji": "🇬🇹"
+  },
+  {
+   "id": "HN",
+   "nombre": "Honduras",
+   "emoji": "🇭🇳"
+  },
+  {
+   "id": "IN",
+   "nombre": "India",
+   "emoji": "🇮🇳"
+  },
+  {
+   "id": "ID",
+   "nombre": "Indonesia",
+   "emoji": "🇮🇩"
+  },
+  {
+   "id": "GB",
+   "nombre": "Inglaterra (Reino Unido)",
+   "emoji": "🇬🇧"
+  },
+  {
+   "id": "IE",
+   "nombre": "Irlanda",
+   "emoji": "🇮🇪"
+  },
+  {
+   "id": "IS",
+   "nombre": "Islandia",
+   "emoji": "🇮🇸"
+  },
+  {
+   "id": "IL",
+   "nombre": "Israel",
+   "emoji": "🇮🇱"
+  },
+  {
+   "id": "IT",
+   "nombre": "Italia",
+   "emoji": "🇮🇹"
+  },
+  {
+   "id": "JM",
+   "nombre": "Jamaica",
+   "emoji": "🇯🇲"
+  },
+  {
+   "id": "JP",
+   "nombre": "Japón",
+   "emoji": "🇯🇵"
+  },
+  {
+   "id": "MA",
+   "nombre": "Marruecos",
+   "emoji": "🇲🇦"
+  },
+  {
+   "id": "MX",
+   "nombre": "México",
+   "emoji": "🇲🇽"
+  },
+  {
+   "id": "NI",
+   "nombre": "Nicaragua",
+   "emoji": "🇳🇮"
+  },
+  {
+   "id": "NG",
+   "nombre": "Nigeria",
+   "emoji": "🇳🇬"
+  },
+  {
+   "id": "NO",
+   "nombre": "Noruega",
+   "emoji": "🇳🇴"
+  },
+  {
+   "id": "NZ",
+   "nombre": "Nueva Zelanda",
+   "emoji": "🇳🇿"
+  },
+  {
+   "id": "PA",
+   "nombre": "Panamá",
+   "emoji": "🇵🇦"
+  },
+  {
+   "id": "PY",
+   "nombre": "Paraguay",
+   "emoji": "🇵🇾"
+  },
+  {
+   "id": "NL",
+   "nombre": "Países Bajos",
+   "emoji": "🇳🇱"
+  },
+  {
+   "id": "PE",
+   "nombre": "Perú",
+   "emoji": "🇵🇪"
+  },
+  {
+   "id": "PL",
+   "nombre": "Polonia",
+   "emoji": "🇵🇱"
+  },
+  {
+   "id": "PT",
+   "nombre": "Portugal",
+   "emoji": "🇵🇹"
+  },
+  {
+   "id": "PR",
+   "nombre": "Puerto Rico",
+   "emoji": "🇵🇷"
+  },
+  {
+   "id": "DO",
+   "nombre": "República Dominicana",
+   "emoji": "🇩🇴"
+  },
+  {
+   "id": "RU",
+   "nombre": "Rusia",
+   "emoji": "🇷🇺"
+  },
+  {
+   "id": "SN",
+   "nombre": "Senegal",
+   "emoji": "🇸🇳"
+  },
+  {
+   "id": "ZA",
+   "nombre": "Sudáfrica",
+   "emoji": "🇿🇦"
+  },
+  {
+   "id": "SE",
+   "nombre": "Suecia",
+   "emoji": "🇸🇪"
+  },
+  {
+   "id": "CH",
+   "nombre": "Suiza",
+   "emoji": "🇨🇭"
+  },
+  {
+   "id": "TH",
+   "nombre": "Tailandia",
+   "emoji": "🇹🇭"
+  },
+  {
+   "id": "TR",
+   "nombre": "Turquía",
+   "emoji": "🇹🇷"
+  },
+  {
+   "id": "UA",
+   "nombre": "Ucrania",
+   "emoji": "🇺🇦"
+  },
+  {
+   "id": "UY",
+   "nombre": "Uruguay",
+   "emoji": "🇺🇾"
+  },
+  {
+   "id": "VE",
+   "nombre": "Venezuela",
+   "emoji": "🇻🇪"
+  },
+  {
+   "id": "VN",
+   "nombre": "Vietnam",
+   "emoji": "🇻🇳"
+  }
+ ]
+}

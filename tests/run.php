@@ -1,0 +1,147 @@
+<?php
+// Pruebas sin dependencias: php tests/run.php
+declare(strict_types=1);
+
+use App\Juegos\AmigoSecreto\AmigoSecreto;
+use App\Juegos\AmigoSecreto\MotorSorteo;
+use App\Juegos\AmigoSecreto\SinSolucion;
+use App\Nucleo\Dominio\ErrorApp;
+
+putenv('APP_KEY=' . str_repeat('k', 40));
+require dirname(__DIR__) . '/src/arranque.php';
+
+$fallos = 0;
+$total = 0;
+function comprobar(bool $condicion, string $nombre): void
+{
+    global $fallos, $total;
+    $total++;
+    if (!$condicion) {
+        $fallos++;
+        echo "  FALLA: $nombre\n";
+    }
+}
+function lanza(callable $f, string $clase): bool
+{
+    try { $f(); } catch (Throwable $e) { return $e instanceof $clase; }
+    return false;
+}
+
+echo "Motor del sorteo\n";
+$motor = new MotorSorteo();
+$ids = range(1, 17);
+$ok = true;
+for ($i = 0; $i < 3000; $i++) {
+    $m = $motor->sortear($ids);
+    $recibe = array_values($m);
+    sort($recibe);
+    $ok = $ok && $recibe === $ids && array_keys($m) === $ids;
+    foreach ($m as $da => $r) { $ok = $ok && $da !== $r; }
+}
+comprobar($ok, '17 participantes: nadie se saca a sí mismo y todos reciben exactamente un regalo');
+
+$juego = new AmigoSecreto();
+$grupos = [[1, 2], [3, 4, 5, 6], [7, 8, 9]];
+$ok = true;
+for ($i = 0; $i < 2000; $i++) {
+    $m = $juego->generar($ids, $grupos, ['sin_parejas_cruzadas' => true]);
+    foreach ($grupos as $g) {
+        foreach ($g as $a) { $ok = $ok && !in_array($m[$a], $g, true); }
+    }
+    foreach ($m as $da => $r) { $ok = $ok && $m[$r] !== $da && $da !== $r; }
+    $ok = $ok && count(array_unique($m)) === 17;
+}
+comprobar($ok, 'respeta grupos de exclusión y evita parejas cruzadas');
+
+comprobar(lanza(fn () => $juego->generar([1, 2, 3], [[1, 2, 3]], []), SinSolucion::class), 'detecta cuando todos están excluidos entre sí');
+try { $juego->generar([1, 2, 3, 4], [[1, 2, 3, 4]], []); $sin = []; } catch (SinSolucion $e) { $sin = $e->sinOpciones; }
+comprobar($sin === [1, 2, 3, 4], 'informa quién quedó sin opciones');
+// Caso que obliga al retroceso: 1 solo puede dar a 2, y 3 solo puede dar a 2 → imposible.
+comprobar(lanza(fn () => $motor->sortear([1, 2, 3], ['1>3' => true, '3>1' => true]), SinSolucion::class), 'detecta casos imposibles que no se ven a simple vista');
+// Caso muy restringido con una única solución: ciclo 1→2→3→4→1.
+$prohibidos = [];
+foreach ([1, 2, 3, 4] as $a) { foreach ([1, 2, 3, 4] as $b) { if ($b !== ($a % 4) + 1) { $prohibidos["$a>$b"] = true; } } }
+comprobar($motor->sortear([1, 2, 3, 4], $prohibidos) === [1 => 2, 2 => 3, 3 => 4, 4 => 1], 'encuentra la única solución posible');
+comprobar(lanza(fn () => $motor->sortear([1]), SinSolucion::class), 'no sortea con una sola persona');
+
+// Reparto parejo: con 4 personas hay 9 soluciones; cada una debe salir cerca de 1/9.
+$conteo = [];
+for ($i = 0; $i < 18000; $i++) { $k = implode(',', $motor->sortear([1, 2, 3, 4])); $conteo[$k] = ($conteo[$k] ?? 0) + 1; }
+comprobar(count($conteo) === 9 && min($conteo) > 1700 && max($conteo) < 2300, 'todas las soluciones salen con la misma probabilidad');
+
+echo "Flujo completo\n";
+$tmp = sys_get_temp_dir() . '/pj-test-' . bin2hex(random_bytes(4));
+$app = arrancar($tmp);
+$org = $app['organizador'];
+$par = $app['participante'];
+
+comprobar(lanza(fn () => $org->sortear(), ErrorApp::class), 'no sortea con menos de 3 participantes');
+$lista = [];
+foreach (range(1, 17) as $i) {
+    $lista[] = ['nombre' => "Persona $i", 'categoria' => $i <= 9 ? 'adulto' : 'nino', 'alias_id' => "P$i", 'responsable' => ''];
+}
+$org->importar($lista);
+comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Otra', 'categoria' => 'adulto', 'alias_id' => 'P1']), ErrorApp::class), 'no permite repetir país');
+comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Persona 1', 'categoria' => 'adulto', 'alias_id' => 'ZZ']), ErrorApp::class), 'no permite repetir nombre');
+comprobar(lanza(fn () => $org->importar([['nombre' => 'Nueva', 'categoria' => 'adulto', 'alias_id' => 'N1'], ['nombre' => 'Mala', 'categoria' => 'x', 'alias_id' => 'N2']]), ErrorApp::class)
+    && count($org->estado('http://x')['participantes']) === 17, 'una importación con error no guarda nada');
+
+$e = $org->estado('http://x');
+comprobar(!isset($e['participantes'][0]['enlace']), 'antes de sortear no hay enlaces');
+$idsReales = array_column($e['participantes'], 'id');
+$org->guardarGrupos([['nombre' => 'Pareja', 'miembros' => [$idsReales[0], $idsReales[1]]]]);
+$org->sortear();
+$e = $org->estado('https://juegos.ejemplo.com');
+comprobar($e['evento']['estado'] === 'sorteado', 'el evento queda sorteado');
+comprobar(!str_contains(json_encode($e), 'recibe'), 'el panel no recibe asignaciones');
+comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Tarde', 'categoria' => 'adulto', 'alias_id' => 'T1']), ErrorApp::class), 'sorteo bloqueado: no se agregan participantes');
+
+$tokens = [];
+foreach ($e['participantes'] as $p) { $tokens[$p['id']] = substr($p['enlace'], strlen('https://juegos.ejemplo.com/j/')); }
+$resultados = [];
+$nombres = array_column($e['participantes'], 'nombre', 'id');
+$aliasDe = array_column($e['participantes'], 'alias_id', 'id');
+foreach ($tokens as $id => $t) {
+    $b = $par->bienvenida($t);
+    comprobar($b['nombre'] === $nombres[$id], "bienvenida correcta de {$nombres[$id]}");
+    $resultados[$id] = $par->revelar($t)['alias_id'];
+}
+comprobar(count(array_unique($resultados)) === 17, 'cada persona recibe de exactamente una');
+$ok = true;
+foreach ($resultados as $id => $alias) { $ok = $ok && $alias !== $aliasDe[$id]; }
+comprobar($ok, 'nadie se sacó a sí mismo');
+comprobar($resultados[$idsReales[0]] !== $aliasDe[$idsReales[1]] && $resultados[$idsReales[1]] !== $aliasDe[$idsReales[0]], 'la pareja excluida no se sacó entre sí');
+$ok = true;
+foreach ($tokens as $id => $t) { $ok = $ok && $par->revelar($t)['alias_id'] === $resultados[$id]; }
+comprobar($ok, 'volver a consultar devuelve siempre lo mismo');
+
+$e2 = $org->estado('http://x');
+comprobar(count(array_filter($e2['participantes'], fn ($p) => $p['consulto'])) === 17, 'el panel ve quién ya consultó');
+$nuevo = arrancar($tmp)['participante'];
+$uno = array_key_first($tokens);
+comprobar($nuevo->revelar($tokens[$uno])['alias_id'] === $resultados[$uno], 'el resultado persiste al reabrir la aplicación');
+
+$t = $tokens[$uno];
+$alterado = substr($t, 0, -1) . ($t[-1] === 'A' ? 'B' : 'A');
+comprobar(lanza(fn () => $par->revelar($alterado), ErrorApp::class), 'un enlace alterado no revela nada');
+$otro = $tokens[$idsReales[5]];
+$mezcla = explode('.', $t)[0] . '.' . explode('.', $otro)[1];
+comprobar(lanza(fn () => $par->bienvenida($mezcla), ErrorApp::class), 'no sirve la firma de otra persona');
+
+comprobar(lanza(fn () => $org->reiniciar('si'), ErrorApp::class), 'reiniciar exige escribir REINICIAR');
+$org->reiniciar('REINICIAR');
+comprobar(lanza(fn () => $par->bienvenida($t), ErrorApp::class), 'tras reiniciar, el enlace viejo deja de servir');
+$org->sortear();
+comprobar(lanza(fn () => $par->revelar($t), ErrorApp::class), 'tras sortear de nuevo, el enlace viejo sigue sin servir');
+$e3 = $org->estado('http://x');
+comprobar(count(array_filter($e3['participantes'], fn ($p) => $p['consulto'])) === 0, 'el nuevo sorteo empieza sin consultas');
+comprobar(count(glob($tmp . '/respaldos/*.sqlite') ?: []) >= 3, 'se respalda antes de sortear y de reiniciar');
+
+// Limpieza
+array_map('unlink', glob($tmp . '/respaldos/*') ?: []);
+@rmdir($tmp . '/respaldos');
+array_map('unlink', glob($tmp . '/*') ?: []);
+@rmdir($tmp);
+
+echo "\n" . ($total - $fallos) . " de $total comprobaciones correctas\n";
+exit($fallos === 0 ? 0 : 1);

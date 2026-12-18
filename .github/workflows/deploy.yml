@@ -1,0 +1,39 @@
+name: Desplegar juegos
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  desplegar:
+    runs-on: [self-hosted, juegos]
+    environment: produccion
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      PUERTO: ${{ vars.PUERTO }}
+      APP_KEY: ${{ secrets.APP_KEY }}
+      ADMIN_USUARIO: ${{ secrets.ADMIN_USUARIO }}
+      ADMIN_CLAVE_HASH: ${{ secrets.ADMIN_CLAVE_HASH }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar .env temporal
+        run: |
+          # printf con %s: el hash trae signos $ y no debe pasar por la expansión del shell.
+          {
+            printf 'APP_ENV=produccion\n'
+            printf 'APP_URL=%s\n' "$APP_URL"
+            printf 'APP_KEY=%s\n' "$APP_KEY"
+            printf 'ADMIN_USUARIO=%s\n' "$ADMIN_USUARIO"
+            printf "ADMIN_CLAVE_HASH='%s'\n" "$ADMIN_CLAVE_HASH"
+            printf 'PUERTO=%s\n' "$PUERTO"
+          } > .env
+      - name: Construir y levantar
+        run: docker compose up -d --build
+      - name: Verificar que responde
+        run: |
+          sleep 5
+          curl -fsS "http://localhost:${PUERTO}/api/salud"
+      - name: Borrar .env
+        if: always()
+        run: rm -f .env

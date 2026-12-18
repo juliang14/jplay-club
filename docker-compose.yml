@@ -1,0 +1,15 @@
+services:
+  juegos:
+    build: .
+    container_name: juegos-web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /datos
+    ports:
+      - "127.0.0.1:${PUERTO:-8082}:80"
+    volumes:
+      - juegos_datos:/datos
+
+volumes:
+  juegos_datos:

@@ -55,6 +55,7 @@ final class ServicioOrganizador
                 'nota' => $ev['nota'],
                 'mostrar_nombre' => (bool) $ev['mostrar_nombre'],
                 'sin_parejas_cruzadas' => (bool) $ev['sin_parejas_cruzadas'],
+                'sorteado_en' => $sorteado ? $this->repo->ultimaAuditoria((int) $ev['id'], 'sorteo') : null,
             ],
             'participantes' => $participantes,
             'grupos' => $this->repo->grupos((int) $ev['id']),
@@ -250,6 +251,28 @@ final class ServicioOrganizador
             $pdo->rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Resultado completo del sorteo. Solo se entrega cuando el organizador lo pide
+     * de forma explícita, y cada consulta queda en la auditoría.
+     *
+     * @return list<array{da: int, recibe: int}>
+     */
+    public function resultado(): array
+    {
+        $ev = $this->repo->eventoActual();
+        if ($ev['estado'] !== 'sorteado') {
+            throw new ErrorApp('Todavía no hay sorteo.', 409);
+        }
+        $id = (int) $ev['id'];
+        $version = (int) $ev['version_sorteo'];
+        $pares = [];
+        foreach ($this->repo->asignacionesCifradas($id, $version) as $da => $cifrado) {
+            $pares[] = ['da' => $da, 'recibe' => (int) $this->cifrado->descifrar($cifrado, "$id|$version|$da")];
+        }
+        $this->repo->auditar($id, 'ver_resultado', 'version ' . $version);
+        return $pares;
     }
 
     public function reiniciar(string $confirmacion): void

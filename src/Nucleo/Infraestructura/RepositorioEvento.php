@@ -176,6 +176,26 @@ final class RepositorioEvento
         return $v === false ? null : (string) $v;
     }
 
+    /** @return array<int, string> mapa da_id => recibe cifrado */
+    public function asignacionesCifradas(int $eventoId, int $version): array
+    {
+        $s = $this->pdo->prepare('SELECT da_id, recibe_cifrado FROM asignacion WHERE evento_id = ? AND version = ?');
+        $s->execute([$eventoId, $version]);
+        $mapa = [];
+        foreach ($s->fetchAll() as $f) {
+            $mapa[(int) $f['da_id']] = (string) $f['recibe_cifrado'];
+        }
+        return $mapa;
+    }
+
+    public function ultimaAuditoria(int $eventoId, string $accion): ?string
+    {
+        $s = $this->pdo->prepare('SELECT creado_en FROM auditoria WHERE evento_id = ? AND accion = ? ORDER BY id DESC LIMIT 1');
+        $s->execute([$eventoId, $accion]);
+        $v = $s->fetchColumn();
+        return $v === false ? null : (string) $v;
+    }
+
     public function auditar(?int $eventoId, string $accion, string $detalle = ''): void
     {
         $this->pdo->prepare('INSERT INTO auditoria (evento_id, accion, detalle, creado_en) VALUES (?, ?, ?, ?)')

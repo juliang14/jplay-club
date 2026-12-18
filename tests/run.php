@@ -76,6 +76,7 @@ $org = $app['organizador'];
 $par = $app['participante'];
 
 comprobar(lanza(fn () => $org->sortear(), ErrorApp::class), 'no sortea con menos de 3 participantes');
+comprobar(lanza(fn () => $org->resultado(), ErrorApp::class), 'sin sorteo no hay resultado que ver');
 $lista = [];
 foreach (range(1, 17) as $i) {
     $lista[] = ['nombre' => "Persona $i", 'categoria' => $i <= 9 ? 'adulto' : 'nino', 'alias_id' => "P$i"];
@@ -135,6 +136,10 @@ comprobar($resultados[$idsReales[0]] !== $aliasDe[$idsReales[1]] && $resultados[
 $ok = true;
 foreach ($tokens as $id => $t) { $ok = $ok && $par->revelar($t)['alias_id'] === $resultados[$id]; }
 comprobar($ok, 'volver a consultar devuelve siempre lo mismo');
+$pares = $org->resultado();
+$ok = count($pares) === 17;
+foreach ($pares as $par0) { $ok = $ok && $resultados[$par0['da']] === $aliasDe[$par0['recibe']]; }
+comprobar($ok, 'el resultado que ve el organizador coincide con lo que ve cada persona');
 comprobar($par->bienvenida($tokens[array_key_first($tokens)])['consulto'] === true, 'al volver, la bienvenida avisa que ya consultó');
 
 $e2 = $org->estado('http://x');

@@ -9,6 +9,7 @@
   let tema = null;
   let gruposBorrador = null;
   let filtro = 'todos';
+  let paso = 1;
   let temporizador = null;
   let avisoTemporizador = null;
   let modal = null;
@@ -33,8 +34,10 @@
         h('h2', { class: 'pais-celda' }, partes),
         h('button', { class: 'enlace', type: 'button', onclick: cerrarModal }, 'Cerrar')),
       h('div', { class: 'modal-cuerpo' }, contenido, modalError));
-    modal.addEventListener('close', () => { if (modal) { modal.remove(); modal = null; } });
-    modal.addEventListener('click', (ev) => { if (ev.target === modal) cerrarModal(); });
+    // Cada ventana limpia solo lo suyo: al abrir una desde otra, el cierre de la anterior no debe tocar la nueva.
+    const propia = modal;
+    propia.addEventListener('close', () => { propia.remove(); if (modal === propia) modal = null; });
+    propia.addEventListener('click', (ev) => { if (ev.target === propia) cerrarModal(); });
     document.body.append(modal);
     modal.showModal();
   }
@@ -47,6 +50,8 @@
     try {
       estado = await api(metodo, '/admin/' + ruta, cuerpo);
       if (ruta !== 'evento') gruposBorrador = null;
+      if (ruta === 'sorteo') paso = 4;
+      if (ruta === 'reinicio') paso = 1;
       cerrarModal();
       if (mensajeOk) avisar(mensajeOk);
       pintar();
@@ -92,6 +97,7 @@
     try {
       estado = await api('GET', '/admin/evento');
       tema = await cargarTema(estado.evento.tema);
+      paso = estado.evento.estado === 'borrador' ? 1 : 4;
       pintar();
       clearInterval(temporizador);
       temporizador = setInterval(refrescar, 20000);
@@ -203,7 +209,12 @@
   // ---------- Pantalla principal ----------
   function pintar() {
     const borrador = estado.evento.estado === 'borrador';
+    if (borrador && paso > 3) paso = 3;
+    if (!borrador && paso < 3) paso = 4;
     const y = window.scrollY;
+    const pantalla = borrador
+      ? [seccionParticipantes, seccionExclusiones, seccionSortear][paso - 1]()
+      : (paso === 3 ? seccionSorteoHecho() : seccionEnvio());
     app.replaceChildren(
       h('header', { class: 'barra' },
         h('div', { class: 'luces', 'aria-hidden': 'true' }),
@@ -213,11 +224,35 @@
       h('main', { class: 'contenido' },
         seccionEvento(borrador),
         pasos(borrador),
-        borrador ? seccionParticipantes() : seccionEnvio(),
-        borrador ? seccionExclusiones() : null,
-        borrador ? seccionSortear() : null)
+        pantalla,
+        navegacion(borrador))
     );
     window.scrollTo(0, y);
+  }
+
+  const NOMBRES_PASO = ['Participantes', 'Exclusiones', 'Sorteo', 'Envío'];
+
+  // Cambia de paso. Guarda las exclusiones pendientes antes de salir del paso 2.
+  async function irA(n) {
+    const borrador = estado.evento.estado === 'borrador';
+    if (n === paso) return;
+    if (!borrador && n < 3) { modalVolver(); return; }
+    if (borrador && n === 4) { avisar('Primero haz el sorteo en el paso 3.', true); return; }
+    if (borrador && paso === 2 && gruposBorrador && JSON.stringify(gruposBorrador) !== JSON.stringify(estado.grupos)) {
+      if (!(await accion('PUT', 'exclusiones', { grupos: gruposBorrador }, 'Exclusiones guardadas'))) return;
+    }
+    paso = n;
+    pintar();
+    window.scrollTo({ top: 0 });
+  }
+
+  function navegacion(borrador) {
+    const atras = (n) => h('button', { class: 'boton', type: 'button', onclick: () => irA(n) }, 'Volver a ' + NOMBRES_PASO[n - 1].toLowerCase());
+    const sigue = (n) => h('button', { class: 'boton primario', type: 'button', onclick: () => irA(n) }, 'Continuar con ' + NOMBRES_PASO[n - 1].toLowerCase());
+    let botones = [];
+    if (borrador) botones = paso === 1 ? [h('span', {}), sigue(2)] : paso === 2 ? [atras(1), sigue(3)] : [atras(2), h('span', {})];
+    else botones = paso === 3 ? [h('span', {}), sigue(4)] : [atras(3), h('span', {})];
+    return h('nav', { class: 'navegacion', 'aria-label': 'Pasos' }, botones);
   }
 
   // ---------- Evento ----------
@@ -263,16 +298,22 @@
   function pasos(borrador) {
     const n = estado.participantes.length;
     const enviados = estado.participantes.filter((p) => p.enviado).length;
-    const lista = [
-      ['Participantes', n + (n === 1 ? ' persona' : ' personas'), borrador ? (n >= 3 ? 'hecho' : 'actual') : 'hecho'],
-      ['Exclusiones', estado.grupos.length ? estado.grupos.length + (estado.grupos.length === 1 ? ' grupo' : ' grupos') : 'Opcional', borrador ? '' : 'hecho'],
-      ['Sorteo', borrador ? 'Pendiente' : 'Generado', borrador ? (n >= 3 ? 'actual' : '') : 'hecho'],
-      ['Envío', borrador ? 'Después de sortear' : enviados + ' de ' + n, borrador ? '' : (enviados === n ? 'hecho' : 'actual')],
+    const detalles = [
+      n + (n === 1 ? ' persona' : ' personas'),
+      estado.grupos.length ? estado.grupos.length + (estado.grupos.length === 1 ? ' grupo' : ' grupos') : 'Opcional',
+      borrador ? 'Pendiente' : 'Generado',
+      borrador ? 'Después de sortear' : enviados + ' de ' + n + ' enviados',
     ];
-    return h('ol', { class: 'pasos' }, lista.map(([nombre, detalle, clase], i) =>
-      h('li', { class: clase },
-        h('strong', {}, nombre), h('span', {}, detalle),
-        !borrador && i < 2 ? h('button', { class: 'enlace', type: 'button', onclick: modalVolver }, 'Cambiar') : null)));
+    // Hecho: los pasos anteriores al actual, y todo lo previo al envío cuando ya se sorteó.
+    return h('ol', { class: 'pasos' }, NOMBRES_PASO.map((nombre, i) => {
+      const numero = i + 1;
+      const actual = numero === paso;
+      const hecho = !actual && (borrador ? numero < paso : numero <= 3);
+      return h('li', { class: actual ? 'actual' : hecho ? 'hecho' : '' },
+        h('button', { type: 'button', 'aria-current': actual ? 'step' : null, onclick: () => irA(numero) },
+          h('span', { class: 'paso-numero', 'aria-hidden': 'true' }, hecho ? '✓' : String(numero)),
+          h('span', { class: 'paso-texto' }, h('strong', {}, nombre), h('span', {}, detalles[i]))));
+    }));
   }
 
   // Volver a editar participantes o exclusiones: el sorteo actual deja de valer.
@@ -458,6 +499,44 @@
       h('button', { class: 'boton primario grande', type: 'button', disabled: n < 3 || !!pendientes, onclick: () => accion('POST', 'sorteo', undefined, 'Sorteo generado') }, 'Sortear ahora'));
   }
 
+  function seccionSorteoHecho() {
+    const ev = estado.evento;
+    return h('section', { class: 'bloque' },
+      h('div', { class: 'bloque-cabeza' },
+        h('div', {}, h('h2', {}, 'Sorteo generado'),
+          h('p', {}, 'Se sortearon ' + estado.participantes.length + ' personas' + (ev.sorteado_en ? ' el ' + fecha(ev.sorteado_en) : '') + '. Cada una tiene asignado a quién le da regalo.'))),
+      h('div', { class: 'siguiente' },
+        h('p', {}, h('strong', {}, 'Ver cómo quedó el sorteo. '), 'Muestra quién le regala a quién. Si tú también juegas, verás tu propio resultado y el de todos.'),
+        h('button', { class: 'boton', type: 'button', onclick: modalResultado }, 'Ver el resultado')),
+      h('p', { class: 'ayuda' }, '¿Entró o salió alguien, o falta una exclusión? ', h('button', { class: 'enlace', type: 'button', onclick: modalVolver }, 'Cambiar participantes o exclusiones')));
+  }
+
+  function modalResultado() {
+    abrirModal('Ver el resultado del sorteo',
+      h('p', {}, 'Vas a ver quién le regala a quién. Deja de ser secreto para ti: si participas, verás también quién te regala.'),
+      h('p', { class: 'ayuda' }, 'Queda registrado cada vez que se consulta.'),
+      h('div', { class: 'acciones' },
+        h('button', {
+          class: 'boton primario', type: 'button',
+          onclick: async () => {
+            try {
+              const r = await api('POST', '/admin/sorteo/resultado');
+              const orden = new Map(estado.participantes.map((p, i) => [p.id, i]));
+              const pares = r.pares.filter((x) => porId(x.da) && porId(x.recibe)).sort((a, b) => orden.get(a.da) - orden.get(b.da));
+              abrirModal('Resultado del sorteo',
+                h('div', { class: 'tabla-marco' }, h('table', { class: 'tabla resultado' },
+                  h('thead', {}, h('tr', {}, h('th', {}, 'Quién regala'), h('th', { 'aria-hidden': 'true' }), h('th', {}, 'A quién'))),
+                  h('tbody', {}, pares.map((x) => h('tr', {},
+                    h('td', {}, persona(porId(x.da), true)),
+                    h('td', { class: 'flecha', 'aria-hidden': 'true' }, '🎁'),
+                    h('td', {}, persona(porId(x.recibe), true))))))),
+                h('div', { class: 'acciones' }, h('button', { class: 'boton primario', type: 'button', onclick: cerrarModal }, 'Ocultar')));
+            } catch (e) { avisar(e.message, true); }
+          },
+        }, 'Sí, mostrar el resultado'),
+        h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar')));
+  }
+
   // ---------- Envío ----------
   // Un solo mensaje por destinatario: su enlace y, si es tutor, el de cada persona a su cargo.
   function mensajeWhatsApp(p) {
@@ -504,9 +583,12 @@
 
   function pastillaEstado(p) {
     const tutor = p.tutor_id ? porId(p.tutor_id) : null;
-    if (p.consulto) return h('span', { class: 'pastilla ok' }, 'Giró la ruleta el ' + fecha(p.primera_consulta));
-    if (p.enviado) return h('span', { class: 'pastilla espera' }, tutor ? 'Enviado a ' + tutor.nombre + ', sin abrir' : 'Enviado, sin abrir');
-    return h('span', { class: 'pastilla nada' }, tutor ? 'Sin enviar a ' + tutor.nombre : 'Sin enviar');
+    if (p.consulto) return [h('span', { class: 'pastilla ok' }, 'Giró la ruleta'), h('small', {}, fecha(p.primera_consulta))];
+    if (p.enviado) {
+      return [h('span', { class: 'pastilla espera' }, 'Enviado, sin abrir'),
+        tutor ? null : h('button', { class: 'enlace chico', type: 'button', onclick: () => accion('PUT', 'participantes/' + p.id, { enviado: false }) }, 'Deshacer')];
+    }
+    return h('span', { class: 'pastilla nada' }, 'Sin enviar');
   }
 
   function seccionEnvio() {
@@ -544,22 +626,24 @@
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Filtrar la lista' }, filtros.map(([id, nombre, cuenta]) =>
         h('button', { class: 'filtro' + (filtro === id ? ' activo' : ''), type: 'button', 'aria-pressed': String(filtro === id), onclick: () => { filtro = id; pintar(); } }, nombre + ' (' + cuenta + ')'))),
       filas.length
-        ? h('div', { class: 'tabla-marco' }, h('table', { class: 'tabla' },
+        ? h('div', { class: 'tabla-marco' }, h('table', { class: 'tabla envio' },
           h('thead', {}, h('tr', {},
             h('th', {}, 'Persona'), h('th', {}, 'Recibe el mensaje'), h('th', {}, 'Estado'), h('th', { class: 'derecha' }, 'Acciones'))),
           h('tbody', {}, filas.map((p) => {
             const tutor = p.tutor_id ? porId(p.tutor_id) : null;
             const cargo = aCargoDe(p.id);
+            const cambiar = h('button', { class: 'enlace chico', type: 'button', onclick: () => modalContacto(p) }, 'Cambiar');
             return h('tr', { class: tutor ? 'a-cargo' : '' },
-              celda('Persona', persona(p, true)),
-              celda('Recibe el mensaje',
-                tutor ? [h('span', { class: 'tenue' }, 'Su tutor '), persona(tutor)]
-                  : [p.telefono ? 'WhatsApp ' + verTelefono(p.telefono) : h('span', { class: 'tenue' }, 'Eliges el contacto'),
-                    cargo.length ? h('small', { class: 'incluye' }, 'Incluye a ', cargo.map((c, i) => [i ? ', ' : '', bandera(tema, c.alias_id, 'bandera-mini'), ' ' + c.nombre])) : null],
-                ' ', h('button', { class: 'enlace', type: 'button', onclick: () => modalContacto(p) }, 'Cambiar')),
+              celda('Persona', h('span', { class: 'persona-fila' }, tutor ? h('span', { class: 'rama', 'aria-hidden': 'true' }, '↳') : null, persona(p, true))),
+              celda('Recibe el mensaje', h('div', { class: 'recibe-celda' },
+                h('div', { class: 'recibe-linea' },
+                  tutor ? [h('span', { class: 'tenue' }, 'Su tutor'), persona(tutor)]
+                    : (p.telefono ? h('span', { class: 'numero' }, verTelefono(p.telefono)) : h('span', { class: 'tenue' }, 'Eliges el contacto')),
+                  cambiar),
+                cargo.length ? h('small', { class: 'incluye' }, 'Con ', cargo.map((c, i) => [i ? ', ' : '', h('span', { class: 'junto' }, bandera(tema, c.alias_id, 'bandera-mini'), ' ' + c.nombre)])) : null)),
               celda('Estado', pastillaEstado(p)),
               h('td', { class: 'derecha celda-acciones' },
-                tutor ? h('span', { class: 'tenue' }, 'Va en el mensaje de ' + tutor.nombre) : [
+                tutor ? h('span', { class: 'tenue' }, 'Va con ' + tutor.nombre) : [
                   botonEnviar(p, p.enviado ? 'Reenviar' : 'Enviar', 'boton whatsapp'),
                   h('button', {
                     class: 'boton', type: 'button',
@@ -568,7 +652,6 @@
                       catch (e) { avisar('No se pudo copiar el mensaje.', true); }
                     },
                   }, 'Copiar'),
-                  p.enviado ? h('button', { class: 'enlace', type: 'button', onclick: () => accion('PUT', 'participantes/' + p.id, { enviado: false }) }, 'Marcar sin enviar') : null,
                 ]));
           }))))
         : h('p', { class: 'vacio' }, 'No queda nadie en esta lista.'),

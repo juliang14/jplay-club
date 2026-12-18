@@ -165,6 +165,8 @@ try {
         $org->guardarGrupos(cuerpo()['grupos'] ?? null);
     } elseif ($accion === 'sorteo' && $metodo === 'POST') {
         $org->sortear();
+    } elseif ($accion === 'sorteo/resultado' && $metodo === 'POST') {
+        responder(['pares' => $org->resultado()]);
     } elseif ($accion === 'reinicio' && $metodo === 'POST') {
         $org->reiniciar((string) (cuerpo()['confirmacion'] ?? ''));
     } else {

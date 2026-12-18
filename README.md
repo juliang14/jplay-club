@@ -1,4 +1,4 @@
-# plataforma-juegos
+# jplay-club
 
 Plataforma ligera de juegos y sorteos para familia y amigos. Versión 1: **amigo secreto** con temática de **países**.
 
@@ -44,8 +44,8 @@ php -S localhost:8080 -t public public/index.php
 ## Publicar en el servidor (Docker)
 
 ```bash
-git clone https://github.com/TU_USUARIO/plataforma-juegos.git
-cd plataforma-juegos
+git clone https://github.com/TU_USUARIO/jplay-club.git
+cd jplay-club
 docker run --rm -it -v "$PWD":/app -w /app php:8.3-cli php bin/crear-clave.php
 cp .env.example .env
 # Editar .env: APP_ENV=produccion, APP_URL=https://tu-subdominio, APP_KEY, ADMIN_USUARIO, ADMIN_CLAVE_HASH, PUERTO=8082

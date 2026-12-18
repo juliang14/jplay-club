@@ -36,6 +36,7 @@ final class ServicioOrganizador
                 'categoria' => $p['categoria'],
                 'alias_id' => $p['alias_id'],
                 'responsable' => $p['responsable'],
+                'telefono' => $p['telefono'],
                 'enviado' => $p['enviado_en'] !== null,
                 'consulto' => $p['primera_consulta'] !== null,
                 'primera_consulta' => $p['primera_consulta'],
@@ -87,9 +88,9 @@ final class ServicioOrganizador
     public function agregarParticipante(array $d): int
     {
         $ev = $this->exigirBorrador();
-        [$nombre, $categoria, $alias, $responsable] = $this->validarParticipante($d);
+        [$nombre, $categoria, $alias, $responsable, $telefono] = $this->validarParticipante($d);
         try {
-            return $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $responsable);
+            return $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $responsable, $telefono);
         } catch (\PDOException $e) {
             throw $this->errorDuplicado($e, $nombre);
         }
@@ -107,16 +108,21 @@ final class ServicioOrganizador
             $this->repo->marcarEnviado($id, (bool) $d['enviado']);
             return;
         }
+        // El contacto (quién recibe el enlace y su WhatsApp) se puede corregir aunque ya se haya sorteado.
+        if (array_diff(array_keys($d), ['responsable', 'telefono']) === [] && $d !== []) {
+            $this->repo->actualizarContacto(
+                $id,
+                $this->texto($d['responsable'] ?? $p['responsable'], 'El nombre de quien recibe', 0, 60),
+                $this->telefono($d['telefono'] ?? $p['telefono'], $p['nombre'])
+            );
+            return;
+        }
         if ($ev['estado'] !== 'borrador') {
-            if (array_key_exists('responsable', $d) && count($d) === 1) {
-                $this->repo->actualizarResponsable($id, $this->texto($d['responsable'], 'El responsable', 0, 60));
-                return;
-            }
             throw new ErrorApp('El sorteo ya está generado. Para cambiar participantes hay que reiniciarlo.', 409);
         }
-        [$nombre, $categoria, $alias, $responsable] = $this->validarParticipante($d);
+        [$nombre, $categoria, $alias, $responsable, $telefono] = $this->validarParticipante($d);
         try {
-            $this->repo->actualizarParticipante($id, $nombre, $categoria, $alias, $responsable);
+            $this->repo->actualizarParticipante($id, $nombre, $categoria, $alias, $responsable, $telefono);
         } catch (\PDOException $e) {
             throw $this->errorDuplicado($e, $nombre);
         }
@@ -145,9 +151,9 @@ final class ServicioOrganizador
         $pdo->beginTransaction();
         try {
             foreach ($lista as $d) {
-                [$nombre, $categoria, $alias, $responsable] = $this->validarParticipante($d);
+                [$nombre, $categoria, $alias, $responsable, $telefono] = $this->validarParticipante($d);
                 try {
-                    $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $responsable);
+                    $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $responsable, $telefono);
                 } catch (\PDOException $e) {
                     throw $this->errorDuplicado($e, $nombre);
                 }
@@ -271,7 +277,7 @@ final class ServicioOrganizador
 
     /**
      * @param array<string, mixed> $d
-     * @return array{string, string, string, string}
+     * @return array{string, string, string, string, string}
      */
     private function validarParticipante(array $d): array
     {
@@ -284,7 +290,29 @@ final class ServicioOrganizador
         if (preg_match('/^[A-Za-z0-9_-]{1,40}$/', $alias) !== 1) {
             throw new ErrorApp("Falta elegir el país de «{$nombre}».");
         }
-        return [$nombre, $categoria, $alias, $this->texto($d['responsable'] ?? '', 'El responsable', 0, 60)];
+        return [
+            $nombre,
+            $categoria,
+            $alias,
+            $this->texto($d['responsable'] ?? '', 'El nombre de quien recibe', 0, 60),
+            $this->telefono($d['telefono'] ?? '', $nombre),
+        ];
+    }
+
+    /** Deja solo dígitos con indicativo de país. Un celular colombiano de 10 dígitos recibe el 57. */
+    private function telefono(mixed $v, string $nombre): string
+    {
+        $digitos = preg_replace('/\D+/', '', is_string($v) || is_int($v) ? (string) $v : '') ?? '';
+        if ($digitos === '') {
+            return '';
+        }
+        if (strlen($digitos) === 10 && $digitos[0] === '3') {
+            $digitos = '57' . $digitos;
+        }
+        if (strlen($digitos) < 8 || strlen($digitos) > 15) {
+            throw new ErrorApp("El WhatsApp de «{$nombre}» no parece un número válido. Escríbelo con indicativo, por ejemplo 57 300 123 4567.");
+        }
+        return $digitos;
     }
 
     private function texto(mixed $v, string $campo, int $min, int $max): string

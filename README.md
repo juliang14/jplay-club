@@ -61,9 +61,9 @@ Con GitHub Actions: `.github/workflows/deploy.yml` despliega al hacer push a `ma
 
 1. Entrar a `/admin`.
 2. En **Datos del evento**, poner nombre y nota (ej. la cuota del regalo).
-3. En **Importar lista**, pegar una persona por línea: `Nombre; adulto o niño; País; a quién se le envía el enlace (opcional)`.
+3. En **Pegar una lista**, pegar el mensaje del grupo tal cual (líneas como `1. Julián — Colombia` bajo los títulos Adultos y Niños). También acepta `Nombre; adulto o niño; País; quién recibe; WhatsApp`.
 4. Definir **exclusiones** si aplica y tocar **Sortear ahora**.
-5. Por cada persona, tocar **WhatsApp** (abre tu WhatsApp con el mensaje listo; eliges el contacto) y marcar **Enviado**.
+5. Por cada persona, tocar **Enviar**: abre tu WhatsApp con el mensaje listo. Si guardaste su número abre el chat directo; si no, eliges el contacto.
 
 ## Seguridad
 
@@ -72,7 +72,7 @@ Con GitHub Actions: `.github/workflows/deploy.yml` despliega al hacer push a `ma
 - Abrir el enlace no revela ni marca la consulta; revelar exige tocar el botón (POST).
 - La asignación se guarda cifrada. Ningún endpoint devuelve la lista de parejas.
 - Panel con contraseña cifrada (hash), cookie `HttpOnly` + `SameSite=Strict` y máximo 5 intentos fallidos por minuto por IP.
-- No se guardan teléfonos ni correos. `privado/` y `.env` están en `.gitignore`.
+- El número de WhatsApp es opcional y solo queda en la base del servidor. No se guardan correos. `privado/` y `.env` están en `.gitignore`.
 - Se respalda la base antes de sortear y de reiniciar (`DATA_DIR/respaldos`).
 
 ## Pendiente

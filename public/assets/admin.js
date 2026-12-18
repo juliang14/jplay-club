@@ -8,6 +8,7 @@
   let editando = null;
   let gruposBorrador = null;
   let filtro = 'todos';
+  let contactoAbierto = null;
   let temporizador = null;
   let avisoTemporizador = null;
 
@@ -80,6 +81,18 @@
 
   function alias(id) {
     return tema.porId[id] || { nombre: id, emoji: '🏳️' };
+  }
+
+  function verTelefono(t) {
+    if (!t) return '';
+    return t.startsWith('57') && t.length === 12 ? t.slice(2, 5) + ' ' + t.slice(5, 8) + ' ' + t.slice(8) : '+' + t;
+  }
+
+  function contacto(p) {
+    const partes = [];
+    if (p.responsable) partes.push('Lo recibe ' + p.responsable);
+    if (p.telefono) partes.push('WhatsApp ' + verTelefono(p.telefono));
+    return partes.join(', ');
   }
 
   function fecha(iso) {
@@ -161,13 +174,14 @@
       h('option', { value: 'adulto', selected: !actual || actual.categoria === 'adulto' }, 'Adulto'),
       h('option', { value: 'nino', selected: !!actual && actual.categoria === 'nino' }, 'Niño'));
     const pais = selectAlias(actual ? actual.alias_id : '', usados);
-    const responsable = h('input', { type: 'text', maxLength: 60, placeholder: 'Opcional', value: actual ? actual.responsable : '' });
+    const responsable = h('input', { type: 'text', maxLength: 60, placeholder: 'La misma persona', value: actual ? actual.responsable : '' });
+    const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: actual ? verTelefono(actual.telefono) : '' });
 
     const formulario = h('form', {
       class: 'alta',
       onsubmit: async (ev) => {
         ev.preventDefault();
-        const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.value, responsable: responsable.value };
+        const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.value, responsable: responsable.value, telefono: telefono.value };
         const ok = actual
           ? await accion('PUT', 'participantes/' + actual.id, datos, 'Cambios guardados')
           : await accion('POST', 'participantes', datos, 'Participante agregado');
@@ -175,11 +189,16 @@
       },
     },
     h('h3', {}, actual ? 'Editar a ' + actual.nombre : 'Agregar una persona'),
-    h('div', { class: 'campos cuatro' },
+    h('div', { class: 'campos tres' },
       h('label', {}, 'Nombre', nombre),
       h('label', {}, 'Categoría', categoria),
-      h('label', {}, tema.etiqueta, pais),
-      h('label', {}, 'Enviar su enlace a', responsable)),
+      h('label', {}, tema.etiqueta, pais)),
+    h('fieldset', { class: 'recibe' },
+      h('legend', {}, '¿Quién recibe el enlace? (opcional)'),
+      h('p', { class: 'ayuda' }, 'Déjalo vacío si la persona tiene su propio WhatsApp y eliges el contacto al enviar. Llénalo cuando el enlace va a otra persona, por ejemplo la mamá de un niño, o para que «Enviar» abra el chat directamente.'),
+      h('div', { class: 'campos' },
+        h('label', {}, 'Nombre de quien lo recibe', responsable),
+        h('label', {}, 'Su número de WhatsApp', telefono))),
     h('div', { class: 'acciones' },
       h('button', { class: 'boton primario', type: 'submit' }, actual ? 'Guardar cambios' : 'Agregar'),
       actual ? h('button', { class: 'boton', type: 'button', onclick: () => { editando = null; pintar(); } }, 'Cancelar') : null));
@@ -194,35 +213,64 @@
           h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji),
           h('span', { class: 'quien' },
             h('strong', {}, p.nombre),
-            h('small', {}, alias(p.alias_id).nombre + (p.categoria === 'nino' ? ', niño' : '') + (p.responsable ? '. Enlace para ' + p.responsable : ''))),
+            h('small', {}, alias(p.alias_id).nombre + (p.categoria === 'nino' ? ', niño' : '')),
+            contacto(p) ? h('small', {}, contacto(p)) : null),
           h('button', { class: 'enlace', type: 'button', onclick: () => { editando = p.id; pintar(); } }, 'Editar'),
           h('button', { class: 'enlace rojo', type: 'button', onclick: () => accion('DELETE', 'participantes/' + p.id, undefined, p.nombre + ' ya no participa') }, 'Quitar'))))
-        : h('p', { class: 'vacio' }, 'Agrega a las personas una por una, o pega la lista completa en «Importar una lista».'),
+        : h('p', { class: 'vacio' }, 'Agrega a las personas una por una, o abre «Pegar una lista» y pega el mensaje del grupo tal cual.'),
       formulario,
       seccionImportar());
   }
 
+  /** Lee una lista pegada: el mensaje de WhatsApp («1. Julián — Colombia 🇨🇴») o líneas con punto y coma. */
+  function leerLista(texto) {
+    const porNombre = Object.fromEntries(tema.alias.map((a) => [sinTildes(a.nombre), a.id]));
+    const soloTexto = (t) => (t || '').replace(/[^\p{L}\p{N}\s().'-]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const lista = [];
+    let categoria = 'adulto';
+    for (const cruda of texto.split('\n')) {
+      const linea = cruda.trim();
+      if (!linea) continue;
+      let nombre; let pais; let resp = ''; let tel = ''; let cat = categoria;
+      if (linea.includes(';')) {
+        const partes = linea.split(';').map((x) => x.trim());
+        [nombre, , pais] = partes;
+        cat = sinTildes(partes[1] || '').startsWith('n') ? 'nino' : 'adulto';
+        resp = partes[3] || '';
+        tel = partes[4] || '';
+      } else {
+        const m = linea.match(/^\s*(?:\d+[.)]|[-•*])?\s*(.+?)\s+[—–-]\s+(.+)$/u);
+        if (!m) {
+          const titulo = sinTildes(soloTexto(linea));
+          if (/\bnin[oa]s?\b/.test(titulo)) categoria = 'nino';
+          else if (/\badult[oa]s?\b/.test(titulo)) categoria = 'adulto';
+          continue;
+        }
+        nombre = soloTexto(m[1]);
+        pais = m[2];
+      }
+      const aliasId = porNombre[sinTildes(soloTexto(pais))];
+      if (!aliasId) throw new Error('No reconozco «' + soloTexto(pais) + '» en la línea de ' + nombre + '.');
+      lista.push({ nombre, categoria: cat, alias_id: aliasId, responsable: resp, telefono: tel });
+    }
+    return lista;
+  }
+
   function seccionImportar() {
-    const texto = h('textarea', { rows: 5, placeholder: 'Julián; adulto; Colombia\nSofía; niño; Portugal; Mamá de Sofía' });
+    const texto = h('textarea', { rows: 6, placeholder: 'ADULTOS\n1. Julián — Colombia\nNIÑOS\n1. Sofía — Portugal' });
     return h('details', { class: 'plegable interno' },
-      h('summary', {}, 'Importar una lista'),
-      h('p', { class: 'ayuda' }, 'Una persona por línea, con los datos separados por punto y coma: nombre; adulto o niño; ' + tema.etiqueta.toLowerCase() + '; a quién se le envía el enlace (opcional).'),
+      h('summary', {}, 'Pegar una lista'),
+      h('p', { class: 'ayuda' }, 'Pega el mensaje del grupo tal cual: una persona por línea, como «Julián — Colombia», debajo de los títulos Adultos y Niños. Las líneas que no son personas se ignoran.'),
       texto,
       h('button', {
         class: 'boton', type: 'button',
         onclick: async () => {
-          const porNombre = Object.fromEntries(tema.alias.map((a) => [sinTildes(a.nombre), a.id]));
-          const lista = [];
-          for (const linea of texto.value.split('\n').map((l) => l.trim()).filter(Boolean)) {
-            const [nombre, cat, pais, resp] = linea.split(';').map((x) => (x || '').trim());
-            const aliasId = porNombre[sinTildes(pais || '')];
-            if (!aliasId) { avisar('No reconozco «' + (pais || '') + '» en la línea de ' + nombre + '.', true); return; }
-            lista.push({ nombre, categoria: sinTildes(cat || '').startsWith('n') ? 'nino' : 'adulto', alias_id: aliasId, responsable: resp || '' });
-          }
-          if (!lista.length) { avisar('Pega primero la lista.', true); return; }
-          if (await accion('POST', 'participantes/importar', { lista }, lista.length + ' personas importadas')) texto.value = '';
+          let lista;
+          try { lista = leerLista(texto.value); } catch (e) { avisar(e.message, true); return; }
+          if (!lista.length) { avisar('No encontré personas en el texto. Cada una va en su línea, como «Julián — Colombia».', true); return; }
+          if (await accion('POST', 'participantes/importar', { lista }, lista.length + ' personas agregadas')) texto.value = '';
         },
-      }, 'Importar'));
+      }, 'Agregar las personas de la lista'));
   }
 
   function seccionExclusiones() {
@@ -270,6 +318,24 @@
       + 'Ábrelo y toca «Descubrir mi amigo secreto» para saber a quién le das regalo. Es solo para ti, no lo reenvíes 🤫\n' + p.enlace;
   }
 
+  function editorContacto(p) {
+    const responsable = h('input', { type: 'text', maxLength: 60, placeholder: 'La misma persona', value: p.responsable });
+    const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: verTelefono(p.telefono) });
+    return h('form', {
+      class: 'editor-contacto',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (await accion('PUT', 'participantes/' + p.id, { responsable: responsable.value, telefono: telefono.value }, 'Contacto guardado')) { contactoAbierto = null; pintar(); }
+      },
+    },
+    h('div', { class: 'campos' },
+      h('label', {}, 'Nombre de quien recibe el enlace', responsable),
+      h('label', {}, 'Su número de WhatsApp', telefono)),
+    h('div', { class: 'acciones' },
+      h('button', { class: 'boton primario', type: 'submit' }, 'Guardar contacto'),
+      h('button', { class: 'boton', type: 'button', onclick: () => { contactoAbierto = null; pintar(); } }, 'Cancelar')));
+  }
+
   function barra(etiqueta, valor, total, clase) {
     const b = h('div', { class: 'medidor-barra' }, h('span', { class: clase }));
     b.firstChild.style.width = (total ? Math.round((valor / total) * 100) : 0) + '%';
@@ -292,19 +358,19 @@
       h('div', { class: 'medidores' },
         barra('enlaces enviados', enviados, todos.length, 'azul'),
         barra('personas ya consultaron', consultaron, todos.length, 'verde')),
-      h('p', { class: 'ayuda' }, '«Enviar» abre tu WhatsApp con el mensaje listo para que elijas el contacto. Aquí no se guarda ningún número.'),
+      h('p', { class: 'ayuda' }, '«Enviar» abre tu WhatsApp con el mensaje listo. Si la persona tiene número guardado, abre su chat directamente; si no, eliges el contacto.'),
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Filtrar la lista' }, filtros.map(([id, nombre, cuenta]) =>
         h('button', { class: 'filtro' + (filtro === id ? ' activo' : ''), type: 'button', 'aria-pressed': String(filtro === id), onclick: () => { filtro = id; pintar(); } }, nombre + ' (' + cuenta + ')'))),
       lista.length ? h('ul', { class: 'personas' }, lista.map((p) => h('li', {},
         h('span', { class: 'bandera-chica', 'aria-hidden': 'true' }, alias(p.alias_id).emoji),
         h('span', { class: 'quien' },
           h('strong', {}, p.nombre),
-          h('small', {}, p.responsable ? 'Enviar a ' + p.responsable : alias(p.alias_id).nombre)),
+          h('small', {}, contacto(p) || alias(p.alias_id).nombre)),
         h('span', { class: 'pastilla ' + (p.consulto ? 'ok' : p.enviado ? 'espera' : 'nada') },
           p.consulto ? 'Consultó el ' + fecha(p.primera_consulta) : p.enviado ? 'Enviado, sin consultar' : 'Sin enviar'),
         h('span', { class: 'fila-acciones' },
           h('a', {
-            class: 'boton whatsapp', href: 'https://wa.me/?text=' + encodeURIComponent(mensajeWhatsApp(p)), target: '_blank', rel: 'noopener noreferrer',
+            class: 'boton whatsapp', href: 'https://wa.me/' + (p.telefono || '') + '?text=' + encodeURIComponent(mensajeWhatsApp(p)), target: '_blank', rel: 'noopener noreferrer',
             onclick: () => { if (!p.enviado) accion('PUT', 'participantes/' + p.id, { enviado: true }); },
           }, p.enviado ? 'Reenviar' : 'Enviar'),
           h('button', {
@@ -314,7 +380,9 @@
               catch (e) { avisar('No se pudo copiar el mensaje.', true); }
             },
           }, 'Copiar'),
-          p.enviado ? h('button', { class: 'enlace', type: 'button', onclick: () => accion('PUT', 'participantes/' + p.id, { enviado: false }) }, 'Marcar sin enviar') : null))))
+          h('button', { class: 'enlace', type: 'button', onclick: () => { contactoAbierto = contactoAbierto === p.id ? null : p.id; pintar(); } }, 'Contacto'),
+          p.enviado ? h('button', { class: 'enlace', type: 'button', onclick: () => accion('PUT', 'participantes/' + p.id, { enviado: false }) }, 'Marcar sin enviar') : null),
+        contactoAbierto === p.id ? editorContacto(p) : null)))
         : h('p', { class: 'vacio' }, 'No queda nadie en esta lista.'));
   }
 

@@ -88,6 +88,12 @@ comprobar(lanza(fn () => $org->importar([['nombre' => 'Nueva', 'categoria' => 'a
 
 $e = $org->estado('http://x');
 comprobar(!isset($e['participantes'][0]['enlace']), 'antes de sortear no hay enlaces');
+$primero = $e['participantes'][0]['id'];
+$org->editarParticipante($primero, ['responsable' => 'Mamá', 'telefono' => '300 123 4567']);
+comprobar($org->estado('http://x')['participantes'][0]['telefono'] === '573001234567', 'un celular colombiano queda con el indicativo 57');
+$org->editarParticipante($primero, ['telefono' => '+1 (415) 555-0100']);
+comprobar($org->estado('http://x')['participantes'][0]['telefono'] === '14155550100' && $org->estado('http://x')['participantes'][0]['responsable'] === 'Mamá', 'acepta números con indicativo y conserva quién recibe');
+comprobar(lanza(fn () => $org->editarParticipante($primero, ['telefono' => '123']), ErrorApp::class), 'rechaza un número demasiado corto');
 $idsReales = array_column($e['participantes'], 'id');
 $org->guardarGrupos([['nombre' => 'Pareja', 'miembros' => [$idsReales[0], $idsReales[1]]]]);
 $org->sortear();
@@ -95,6 +101,9 @@ $e = $org->estado('https://juegos.ejemplo.com');
 comprobar($e['evento']['estado'] === 'sorteado', 'el evento queda sorteado');
 comprobar(!str_contains(json_encode($e), 'recibe'), 'el panel no recibe asignaciones');
 comprobar(lanza(fn () => $org->agregarParticipante(['nombre' => 'Tarde', 'categoria' => 'adulto', 'alias_id' => 'T1']), ErrorApp::class), 'sorteo bloqueado: no se agregan participantes');
+$org->editarParticipante($primero, ['responsable' => 'Papá', 'telefono' => '']);
+comprobar($org->estado('http://x')['participantes'][0]['responsable'] === 'Papá', 'el contacto se puede corregir después de sortear');
+comprobar(lanza(fn () => $org->editarParticipante($primero, ['nombre' => 'Otro', 'categoria' => 'adulto', 'alias_id' => 'P1']), ErrorApp::class), 'después de sortear no se cambia el nombre ni el país');
 
 $tokens = [];
 foreach ($e['participantes'] as $p) { $tokens[$p['id']] = substr($p['enlace'], strlen('https://juegos.ejemplo.com/j/')); }

@@ -80,22 +80,22 @@ final class RepositorioEvento
         return $s->fetch() ?: null;
     }
 
-    public function crearParticipante(int $eventoId, string $nombre, string $categoria, string $aliasId, string $responsable): int
+    public function crearParticipante(int $eventoId, string $nombre, string $categoria, string $aliasId, string $responsable, string $telefono = ''): int
     {
-        $this->pdo->prepare('INSERT INTO participante (evento_id, clave_publica, nombre, categoria, alias_id, responsable) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$eventoId, Enlaces::nuevaClavePublica(), $nombre, $categoria, $aliasId, $responsable]);
+        $this->pdo->prepare('INSERT INTO participante (evento_id, clave_publica, nombre, categoria, alias_id, responsable, telefono) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$eventoId, Enlaces::nuevaClavePublica(), $nombre, $categoria, $aliasId, $responsable, $telefono]);
         return (int) $this->pdo->lastInsertId();
     }
 
-    public function actualizarParticipante(int $id, string $nombre, string $categoria, string $aliasId, string $responsable): void
+    public function actualizarParticipante(int $id, string $nombre, string $categoria, string $aliasId, string $responsable, string $telefono = ''): void
     {
-        $this->pdo->prepare('UPDATE participante SET nombre = ?, categoria = ?, alias_id = ?, responsable = ? WHERE id = ?')
-            ->execute([$nombre, $categoria, $aliasId, $responsable, $id]);
+        $this->pdo->prepare('UPDATE participante SET nombre = ?, categoria = ?, alias_id = ?, responsable = ?, telefono = ? WHERE id = ?')
+            ->execute([$nombre, $categoria, $aliasId, $responsable, $telefono, $id]);
     }
 
-    public function actualizarResponsable(int $id, string $responsable): void
+    public function actualizarContacto(int $id, string $responsable, string $telefono): void
     {
-        $this->pdo->prepare('UPDATE participante SET responsable = ? WHERE id = ?')->execute([$responsable, $id]);
+        $this->pdo->prepare('UPDATE participante SET responsable = ?, telefono = ? WHERE id = ?')->execute([$responsable, $telefono, $id]);
     }
 
     public function eliminarParticipante(int $id): void

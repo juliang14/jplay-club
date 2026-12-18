@@ -160,6 +160,10 @@ input[type="text"], input[type="password"], select, textarea {
 textarea { resize: vertical; }
 .campos { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .campos.cuatro { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.campos.tres { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.recibe { margin: 0; padding: 0.8rem; border: 1.5px dashed #c3cbdd; border-radius: 12px; display: grid; gap: 0.6rem; }
+.recibe legend { font-weight: 700; padding: 0 0.4rem; }
+.editor-contacto { flex-basis: 100%; display: grid; gap: 0.7rem; padding: 0.8rem; background: var(--fondo); border-radius: 12px; }
 .alta { display: grid; gap: 0.8rem; padding: 1rem; background: var(--fondo); border-radius: 12px; }
 .alta h3 { font-size: 1.05rem; font-weight: 800; }
 .acciones { display: flex; flex-wrap: wrap; gap: 0.6rem; }

@@ -253,6 +253,48 @@ details.bloque:not([open]) { display: block; }
 .login-cuerpo { padding: 1.4rem 1.5rem 1.6rem; display: grid; gap: 0.9rem; }
 .login-cuerpo .boton { min-height: 52px; font-size: 1.1rem; margin-top: 0.3rem; }
 
+/* Ficha del evento: lo primero que se ve. */
+.evento-ficha {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  padding: 1.3rem 1.4rem; border-radius: 18px; color: #fff;
+  background: linear-gradient(135deg, var(--esmeralda) 0%, var(--esmeralda-clara) 100%);
+  box-shadow: 0 4px 0 #0a5f47, 0 18px 30px -22px rgba(16, 27, 59, 0.7);
+}
+.evento-texto { flex: 1 1 18rem; min-width: 0; }
+.evento-juego { font-weight: 600; color: var(--oro); }
+.evento-ficha h1 { font-size: 2rem; line-height: 1.12; font-weight: 800; margin: 0.15rem 0 0.3rem; text-wrap: balance; }
+.evento-nota { font-size: 1.05rem; }
+.evento-reglas { list-style: none; margin: 0.8rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.evento-reglas li { font-size: 0.875rem; font-weight: 600; padding: 0.2rem 0.7rem; border-radius: 999px; background: rgba(255, 255, 255, 0.18); }
+
+/* Tablas */
+.tabla-marco { border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+.tabla { width: 100%; border-collapse: collapse; }
+.tabla th { text-align: left; font-size: 0.875rem; font-weight: 700; color: var(--tinta-suave); background: #f4f6fb; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--linea); }
+.tabla td { padding: 0.6rem 0.8rem; vertical-align: middle; border-top: 1px solid var(--linea); }
+.tabla tbody tr:first-child td { border-top: 0; }
+.tabla tbody tr:hover { background: #f8faff; }
+.tabla small { display: block; color: var(--tinta-suave); font-size: 0.85rem; }
+.tabla .derecha { text-align: right; }
+.pais-celda { display: inline-flex; align-items: center; gap: 0.55rem; }
+.tenue { color: var(--tinta-suave); font-size: 0.9rem; }
+.celda-acciones { white-space: nowrap; }
+.celda-acciones > * { margin-left: 0.6rem; }
+.celda-acciones .boton { min-height: 40px; padding: 0.35rem 0.9rem; }
+.bloque-cabeza { align-items: center; flex-wrap: wrap; }
+.discreto { box-shadow: none; background: transparent; border-style: dashed; }
+.siguiente { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; padding: 0.9rem 1rem; border-radius: 14px; background: #fff7df; border: 1.5px solid var(--oro); }
+.listo { padding: 0.8rem 1rem; border-radius: 14px; background: #d5efe5; color: #0c5a40; font-weight: 700; }
+
+/* Ventana de agregar y editar */
+.modal { width: min(34rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); padding: 0; border: 0; border-radius: 20px; color: var(--tinta); box-shadow: 0 30px 80px rgba(4, 9, 28, 0.5); }
+.modal::backdrop { background: rgba(16, 27, 59, 0.6); }
+.modal-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.3rem; background: var(--noche); color: #fff; }
+.modal-cabeza h2 { font-size: 1.25rem; font-weight: 800; }
+.modal-cabeza .enlace { color: #fff; }
+.modal-cuerpo { padding: 1.2rem 1.3rem 1.4rem; display: grid; gap: 0.9rem; }
+.formulario { display: grid; gap: 0.9rem; }
+
 .aviso {
   position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 10;
   max-width: calc(100% - 2rem); padding: 0.7rem 1.1rem; border-radius: 12px;
@@ -260,8 +302,22 @@ details.bloque:not([open]) { display: block; }
 }
 .aviso-error { background: var(--rojo-oscuro); }
 
+@media (max-width: 44rem) {
+  /* En el celular cada fila de la tabla se vuelve una ficha. */
+  .tabla thead { display: none; }
+  .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; }
+  .tabla tr { padding: 0.6rem 0.8rem; border-top: 1px solid var(--linea); }
+  .tabla tbody tr:first-child { border-top: 0; }
+  .tabla td { border: 0; padding: 0.15rem 0; }
+  .tabla td[data-t]::before { content: attr(data-t) ": "; color: var(--tinta-suave); font-size: 0.85rem; }
+  .tabla td[data-t]:first-child::before { content: none; }
+  .tabla .derecha { text-align: left; }
+  .celda-acciones { white-space: normal; padding-top: 0.5rem !important; }
+  .celda-acciones > * { margin: 0 0.6rem 0.3rem 0; }
+}
 @media (max-width: 34rem) {
   .pasos { grid-template-columns: repeat(2, 1fr); }
+  .evento-ficha h1 { font-size: 1.6rem; }
   .titulo h1 { font-size: 1.6rem; }
   .fila-acciones { flex-basis: 100%; }
 }

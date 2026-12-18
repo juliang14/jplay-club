@@ -10,7 +10,7 @@ function h(etiqueta, props, ...hijos) {
     else if (k in el && k !== 'list') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const hijo of hijos.flat()) {
+  for (const hijo of hijos.flat(Infinity)) {
     if (hijo === null || hijo === undefined || hijo === false) continue;
     el.append(hijo.nodeType ? hijo : document.createTextNode(String(hijo)));
   }

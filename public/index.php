@@ -31,7 +31,14 @@ if (!str_starts_with($ruta, '/api/')) {
     }
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
-    readfile(dirname(__DIR__) . '/vistas/' . $vista);
+    // Cada archivo de assets lleva su versión en la dirección: así el navegador y Cloudflare
+    // no siguen mostrando el diseño anterior después de un despliegue.
+    $html = (string) file_get_contents(dirname(__DIR__) . '/vistas/' . $vista);
+    echo preg_replace_callback(
+        '#/assets/[\\w./-]+\\.(?:css|js)#',
+        static fn (array $m): string => $m[0] . '?v=' . (@filemtime(__DIR__ . $m[0]) ?: 0),
+        $html
+    );
     return;
 }
 

@@ -22,6 +22,52 @@
     return info.nota ? h('p', { class: 'nota' }, h('span', { 'aria-hidden': 'true' }, '🎁 '), info.nota) : null;
   }
 
+  // Ideas de regalo de la persona a la que se le regala.
+  function ideasPara(nombre) {
+    const ideas = resultado.deseos || [];
+    const quien = nombre || 'tu amigo secreto';
+    return h('div', { class: 'ideas' },
+      h('h3', {}, 'Ideas de regalo para ' + quien),
+      ideas.length
+        ? h('ul', {}, ideas.map((i) => h('li', {}, i)))
+        : h('p', { class: 'pista' }, 'Todavía no ha dejado ideas. Vuelve a abrir tu enlace más tarde: aparecen aquí cuando las escriba.'));
+  }
+
+  // Las ideas propias: las verá quien le da regalo a esta persona.
+  function misIdeas() {
+    const caja = h('div', { class: 'mis-ideas' });
+    const ver = () => {
+      const ideas = info.deseos || [];
+      caja.replaceChildren(
+        h('h3', {}, 'Tus ideas de regalo'),
+        ideas.length ? h('ul', {}, ideas.map((i) => h('li', {}, i))) : h('p', { class: 'pista' }, 'Cuéntale a quien te regala qué te gustaría recibir.'),
+        h('button', { class: 'boton secundario', type: 'button', onclick: editar }, ideas.length ? 'Cambiar mis ideas' : 'Escribir mis ideas'));
+    };
+    const editar = () => {
+      const texto = h('textarea', { rows: 4, maxLength: 1000, placeholder: 'Un libro\nChocolates\nTalla M', value: (info.deseos || []).join('\n'), 'aria-label': 'Tus ideas de regalo, una por línea' });
+      const error = h('p', { class: 'error' });
+      const guardar = h('button', {
+        class: 'boton primario', type: 'button',
+        onclick: async () => {
+          guardar.disabled = true;
+          try {
+            const r = await api('PUT', '/j/' + token + '/deseos', { deseos: texto.value });
+            info.deseos = r.deseos;
+            ver();
+          } catch (e) { guardar.disabled = false; error.textContent = e.message; }
+        },
+      }, 'Guardar mis ideas');
+      caja.replaceChildren(
+        h('h3', {}, 'Tus ideas de regalo'),
+        h('p', { class: 'pista' }, 'Una idea por línea, hasta 8. Solo las ve quien te da regalo.'),
+        texto, error, guardar,
+        h('button', { class: 'boton secundario', type: 'button', onclick: ver }, 'Cancelar'));
+      texto.focus();
+    };
+    ver();
+    return caja;
+  }
+
   function pintar(...nodos) {
     app.replaceChildren(...nodos);
   }
@@ -47,7 +93,8 @@
         ruletaQuieta(),
         h('p', { class: 'guia' }, 'Gira la ruleta para saber a quién le das regalo. Antes, revisa que nadie más esté mirando la pantalla.'),
         h('button', { class: 'boton primario', type: 'button', onclick: girar }, 'Girar la ruleta'),
-        nota())
+        nota(),
+        misIdeas())
     );
   }
 
@@ -59,7 +106,8 @@
         h('div', { class: 'sellado', 'aria-hidden': 'true' }, h('span', {}, '🙈')),
         h('p', { class: 'guia' }, 'Tu amigo secreto está oculto.'),
         h('button', { class: 'boton primario', type: 'button', onclick: () => mostrar(false) }, 'Ver de nuevo'),
-        nota())
+        nota(),
+        misIdeas())
     );
   }
 
@@ -123,6 +171,7 @@
 
   async function mostrar(conFiesta) {
     try {
+      if (!conFiesta) resultado = null;
       await pedirResultado();
     } catch (e) { error(e.message); return; }
     const a = alias(resultado.alias_id);
@@ -133,9 +182,11 @@
         h('p', { class: 'bandera' + (conFiesta ? ' llega' : ''), role: 'img', 'aria-label': 'Bandera de ' + a.nombre }, bandera(tema, resultado.alias_id, 'bandera-grande')),
         h('h2', { class: 'pais' }, a.nombre),
         resultado.nombre ? h('p', { class: 'persona' }, resultado.nombre) : null,
+        ideasPara(resultado.nombre),
         nota(),
         h('p', { class: 'pista' }, 'Cada vez que abras tu enlace verás a esta misma persona.'),
-        h('button', { class: 'boton', type: 'button', onclick: oculto }, 'Ocultar'))
+        h('button', { class: 'boton', type: 'button', onclick: oculto }, 'Ocultar'),
+        misIdeas())
     );
     if (conFiesta) confeti();
   }

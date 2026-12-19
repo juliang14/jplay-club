@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Nucleo\Aplicacion;
 
+use App\Nucleo\Dominio\Deseos;
 use App\Nucleo\Dominio\ErrorApp;
 use App\Nucleo\Infraestructura\Cifrado;
 use App\Nucleo\Infraestructura\Enlaces;
@@ -37,6 +38,7 @@ final class ServicioParticipante
             'nota' => $ev['nota'],
             'tema' => $ev['tema'],
             'consulto' => $p['primera_consulta'] !== null,
+            'deseos' => Deseos::lista((string) $p['deseos']),
             'alias' => $otros,
         ];
     }
@@ -56,11 +58,24 @@ final class ServicioParticipante
             throw new ErrorApp(self::INVALIDO, 404);
         }
         $this->repo->marcarConsulta((int) $p['id']);
-        $respuesta = ['alias_id' => $recibe['alias_id'], 'tema' => $ev['tema']];
+        $respuesta = ['alias_id' => $recibe['alias_id'], 'tema' => $ev['tema'], 'deseos' => Deseos::lista((string) $recibe['deseos'])];
         if ((bool) $ev['mostrar_nombre']) {
             $respuesta['nombre'] = $recibe['nombre'];
         }
         return $respuesta;
+    }
+
+    /**
+     * Cada persona deja sus propias ideas de regalo desde su enlace.
+     *
+     * @return list<string>
+     */
+    public function guardarDeseos(string $token, mixed $texto): array
+    {
+        [$p] = $this->identificar($token);
+        $limpio = Deseos::limpiar($texto);
+        $this->repo->actualizarDeseos((int) $p['id'], $limpio);
+        return Deseos::lista($limpio);
     }
 
     /** @return array{array<string, mixed>, array<string, mixed>} */

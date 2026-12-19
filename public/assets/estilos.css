@@ -405,3 +405,19 @@ label small.ayuda { font-weight: 400; font-size: 0.875rem; }
   .tabla.envio tr.a-cargo { padding-left: 1.6rem; }
   .tabla.envio .celda-acciones > * { margin: 0 0.5rem 0 0; }
 }
+
+/* Ideas de regalo */
+.ideas, .mis-ideas { text-align: left; border-radius: 14px; padding: 0.9rem 1rem; display: grid; gap: 0.5rem; }
+.ideas { background: #fff4d6; border: 1.5px solid var(--oro); margin: 0.5rem 0; }
+.mis-ideas { background: #eef1f8; margin-top: 0.6rem; }
+.ideas h3, .mis-ideas h3 { font-size: 1.05rem; font-weight: 800; }
+.ideas ul, .mis-ideas ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
+.ideas li, .mis-ideas li { position: relative; padding-left: 1.6rem; overflow-wrap: anywhere; }
+.ideas li::before, .mis-ideas li::before { content: "🎁"; position: absolute; left: 0; font-size: 0.95rem; }
+.mis-ideas textarea { min-height: 6.5rem; }
+.boleto .mis-ideas .boton { min-height: 46px; font-size: 1rem; margin-top: 0; }
+.boleto .boton.secundario { background: transparent; border-color: #c3cbdd; }
+.enlace.regalos { text-decoration: none; color: var(--esmeralda); }
+.enlace.regalos:hover { text-decoration: underline; }
+.enlace.vacio-regalos { color: var(--tinta-suave); text-decoration: underline; font-weight: 500; }
+.bajo-rama { padding-left: 1.5rem; }

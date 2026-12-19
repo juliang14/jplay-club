@@ -136,6 +136,16 @@ comprobar($resultados[$idsReales[0]] !== $aliasDe[$idsReales[1]] && $resultados[
 $ok = true;
 foreach ($tokens as $id => $t) { $ok = $ok && $par->revelar($t)['alias_id'] === $resultados[$id]; }
 comprobar($ok, 'volver a consultar devuelve siempre lo mismo');
+$quienDa = array_key_first($tokens);
+$recibeId = null;
+foreach ($org->resultado() as $par0) { if ($par0['da'] === $quienDa) { $recibeId = $par0['recibe']; } }
+$org->editarParticipante($recibeId, ['deseos' => "  - Libro de cocina \n\n• Audífonos  "]);
+comprobar($par->revelar($tokens[$quienDa])['deseos'] === ['Libro de cocina', 'Audífonos'], 'quien regala ve las ideas que dejó el organizador');
+comprobar($par->guardarDeseos($tokens[$recibeId], "Una bufanda\nChocolates") === ['Una bufanda', 'Chocolates']
+    && $par->revelar($tokens[$quienDa])['deseos'] === ['Una bufanda', 'Chocolates']
+    && $par->bienvenida($tokens[$recibeId])['deseos'] === ['Una bufanda', 'Chocolates'], 'cada persona puede dejar sus ideas desde su enlace');
+comprobar(lanza(fn () => $par->guardarDeseos($tokens[$recibeId], str_repeat("idea\n", 9)), ErrorApp::class), 'no se aceptan más de 8 ideas');
+comprobar(lanza(fn () => $par->guardarDeseos($alterado ?? 'x.y', 'algo'), ErrorApp::class), 'sin enlace válido no se guardan ideas');
 $pares = $org->resultado();
 $ok = count($pares) === 17;
 foreach ($pares as $par0) { $ok = $ok && $resultados[$par0['da']] === $aliasDe[$par0['recibe']]; }

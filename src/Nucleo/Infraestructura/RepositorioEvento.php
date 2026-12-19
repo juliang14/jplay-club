@@ -98,6 +98,11 @@ final class RepositorioEvento
         $this->pdo->prepare('UPDATE participante SET telefono = ?, tutor_id = ? WHERE id = ?')->execute([$telefono, $tutorId, $id]);
     }
 
+    public function actualizarDeseos(int $id, string $deseos): void
+    {
+        $this->pdo->prepare('UPDATE participante SET deseos = ? WHERE id = ?')->execute([$deseos, $id]);
+    }
+
     public function tieneACargo(int $id): bool
     {
         $s = $this->pdo->prepare('SELECT COUNT(*) FROM participante WHERE tutor_id = ?');

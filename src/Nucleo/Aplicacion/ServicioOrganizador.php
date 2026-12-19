@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Nucleo\Aplicacion;
 
 use App\Juegos\AmigoSecreto\SinSolucion;
+use App\Nucleo\Dominio\Deseos;
 use App\Nucleo\Dominio\ErrorApp;
 use App\Nucleo\Dominio\Juego;
 use App\Nucleo\Infraestructura\Cifrado;
@@ -37,6 +38,7 @@ final class ServicioOrganizador
                 'alias_id' => $p['alias_id'],
                 'telefono' => $p['telefono'],
                 'tutor_id' => $p['tutor_id'] === null ? null : (int) $p['tutor_id'],
+                'deseos' => Deseos::lista((string) $p['deseos']),
                 'enviado' => $p['enviado_en'] !== null,
                 'consulto' => $p['primera_consulta'] !== null,
                 'primera_consulta' => $p['primera_consulta'],
@@ -91,8 +93,11 @@ final class ServicioOrganizador
         $ev = $this->exigirBorrador();
         [$nombre, $categoria, $alias, $telefono] = $this->validarParticipante($d);
         $tutor = $this->tutor($d['tutor_id'] ?? null, (int) $ev['id'], null, $nombre);
+        $deseos = Deseos::limpiar($d['deseos'] ?? '');
         try {
-            return $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $telefono, $tutor);
+            $nuevo = $this->repo->crearParticipante((int) $ev['id'], $nombre, $categoria, $alias, $telefono, $tutor);
+            $this->repo->actualizarDeseos($nuevo, $deseos);
+            return $nuevo;
         } catch (\PDOException $e) {
             throw $this->errorDuplicado($e, $nombre);
         }
@@ -110,6 +115,11 @@ final class ServicioOrganizador
             $this->repo->marcarEnviado($id, (bool) $d['enviado']);
             return;
         }
+        // Las ideas de regalo no afectan el sorteo: se pueden cambiar en cualquier momento.
+        if (array_key_exists('deseos', $d) && count($d) === 1) {
+            $this->repo->actualizarDeseos($id, Deseos::limpiar($d['deseos']));
+            return;
+        }
         // El contacto (WhatsApp y tutor) se puede corregir aunque ya se haya sorteado.
         if ($d !== [] && array_diff(array_keys($d), ['telefono', 'tutor_id']) === []) {
             $tutor = array_key_exists('tutor_id', $d)
@@ -123,8 +133,12 @@ final class ServicioOrganizador
         }
         [$nombre, $categoria, $alias, $telefono] = $this->validarParticipante($d);
         $tutor = $this->tutor($d['tutor_id'] ?? null, (int) $ev['id'], $id, $nombre);
+        $deseos = array_key_exists('deseos', $d) ? Deseos::limpiar($d['deseos']) : null;
         try {
             $this->repo->actualizarParticipante($id, $nombre, $categoria, $alias, $telefono, $tutor);
+            if ($deseos !== null) {
+                $this->repo->actualizarDeseos($id, $deseos);
+            }
         } catch (\PDOException $e) {
             throw $this->errorDuplicado($e, $nombre);
         }

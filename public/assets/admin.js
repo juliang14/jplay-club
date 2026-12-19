@@ -353,7 +353,7 @@
             h('th', {}, tema.etiqueta), h('th', {}, 'Nombre'), h('th', {}, 'Categoría'), h('th', {}, 'WhatsApp'), h('th', {}, 'Tutor'), h('th', { class: 'derecha' }, 'Acciones'))),
           h('tbody', {}, lista.map((p) => h('tr', {},
             celda(tema.etiqueta, h('span', { class: 'pais-celda' }, bandera(tema, p.alias_id, 'bandera-chica'), alias(p.alias_id).nombre)),
-            celda('Nombre', h('strong', {}, p.nombre)),
+            celda('Nombre', h('strong', {}, p.nombre), h('div', {}, etiquetaDeseos(p))),
             celda('Categoría', p.categoria === 'nino' ? 'Niño' : 'Adulto'),
             celda('WhatsApp', p.telefono ? verTelefono(p.telefono) : h('span', { class: 'tenue' }, 'Sin número')),
             celda('Tutor', p.tutor_id && porId(p.tutor_id) ? persona(porId(p.tutor_id)) : h('span', { class: 'tenue' }, 'Sin tutor')),
@@ -375,13 +375,14 @@
     }), p ? p.alias_id : '', 'Escribe para buscar');
     const telefono = h('input', { type: 'text', inputMode: 'tel', maxLength: 20, placeholder: 'Ej.: 300 123 4567', value: p ? verTelefono(p.telefono) : '' });
     const tutor = buscador(opcionesTutor(p), p ? (p.tutor_id || '') : '', 'Sin tutor');
+    const deseos = campoDeseos(p ? p.deseos : []);
     abrirModal(p ? ['Editar a', bandera(tema, p.alias_id, 'bandera-chica'), p.nombre] : 'Agregar persona',
       h('form', {
         class: 'formulario',
         onsubmit: (ev) => {
           ev.preventDefault();
           if (!pais.valor()) { avisar('Elige el ' + tema.etiqueta.toLowerCase() + ' de la lista.', true); pais.entrada.focus(); return; }
-          const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.valor(), telefono: telefono.value, tutor_id: tutor.valor() || null };
+          const datos = { nombre: nombre.value, categoria: categoria.value, alias_id: pais.valor(), telefono: telefono.value, tutor_id: tutor.valor() || null, deseos: deseos.value };
           if (p) accion('PUT', 'participantes/' + p.id, datos, 'Cambios guardados');
           else accion('POST', 'participantes', datos, nombre.value.trim() + ' ya participa');
         },
@@ -392,10 +393,37 @@
         h('label', {}, 'Categoría', categoria)),
       h('label', {}, 'Su WhatsApp (opcional)', telefono, h('small', { class: 'ayuda' }, 'Con el número, «Enviar» abre su chat directamente. Sin número, eliges el contacto en WhatsApp.')),
       h('label', {}, 'Tutor (opcional)', tutor.el, h('small', { class: 'ayuda' }, 'Para niños o personas sin WhatsApp: el tutor recibe un solo mensaje con su enlace y el de quienes tiene a cargo.')),
+      h('label', {}, 'Ideas de regalo (opcional)', deseos, h('small', { class: 'ayuda' }, AYUDA_DESEOS)),
       h('div', { class: 'acciones' },
         h('button', { class: 'boton primario', type: 'submit' }, p ? 'Guardar cambios' : 'Agregar persona'),
         h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar'))));
     nombre.focus();
+  }
+
+  const AYUDA_DESEOS = 'Una idea por línea, hasta 8. Las ve quien le da regalo, y cada persona también puede escribirlas desde su enlace.';
+
+  function campoDeseos(lista) {
+    return h('textarea', { rows: 4, maxLength: 1000, placeholder: 'Un libro de cocina\nAudífonos\nTalla M, colores oscuros', value: (lista || []).join('\n') });
+  }
+
+  function etiquetaDeseos(p) {
+    const n = (p.deseos || []).length;
+    return h('button', { class: 'enlace chico regalos' + (n ? '' : ' vacio-regalos'), type: 'button', onclick: () => modalDeseos(p) },
+      n ? '🎁 ' + n + (n === 1 ? ' idea de regalo' : ' ideas de regalo') : 'Agregar ideas de regalo');
+  }
+
+  function modalDeseos(p) {
+    const deseos = campoDeseos(p.deseos);
+    abrirModal(['Ideas de regalo para', bandera(tema, p.alias_id, 'bandera-chica'), p.nombre],
+      h('form', {
+        class: 'formulario',
+        onsubmit: (ev) => { ev.preventDefault(); accion('PUT', 'participantes/' + p.id, { deseos: deseos.value }, 'Ideas de regalo guardadas'); },
+      },
+      h('label', {}, 'Qué le gustaría recibir', deseos, h('small', { class: 'ayuda' }, AYUDA_DESEOS)),
+      h('div', { class: 'acciones' },
+        h('button', { class: 'boton primario', type: 'submit' }, 'Guardar ideas'),
+        h('button', { class: 'boton', type: 'button', onclick: cerrarModal }, 'Cancelar'))));
+    deseos.focus();
   }
 
   function modalQuitar(p) {
@@ -555,7 +583,7 @@
       lineas.push('', '🧑‍🤝‍🧑 *También tienes ' + (cargo.length === 1 ? 'un enlace' : cargo.length + ' enlaces') + ' a tu cargo.* Ábrelos por separado, con cada uno:');
       cargo.forEach((c) => lineas.push('', alias(c.alias_id).emoji + ' *' + c.nombre + '*', '👉 ' + c.enlace));
     }
-    lineas.push('');
+    lineas.push('', '📝 En tu enlace también puedes *dejar tus ideas de regalo*, para ayudarle a quien te regala.', '');
     if (ev.nota) lineas.push('💰 ' + ev.nota);
     lineas.push('🤫 ' + (cargo.length ? 'Cada enlace es personal: no los reenvíes ni los muestres.' : 'Es solo para ti: no lo reenvíes ni lo muestres.'));
     lineas.push('', '¡Que empiece el juego! 🌟');
@@ -634,7 +662,7 @@
             const cargo = aCargoDe(p.id);
             const cambiar = h('button', { class: 'enlace chico', type: 'button', onclick: () => modalContacto(p) }, 'Cambiar');
             return h('tr', { class: tutor ? 'a-cargo' : '' },
-              celda('Persona', h('span', { class: 'persona-fila' }, tutor ? h('span', { class: 'rama', 'aria-hidden': 'true' }, '↳') : null, persona(p, true))),
+              celda('Persona', h('span', { class: 'persona-fila' }, tutor ? h('span', { class: 'rama', 'aria-hidden': 'true' }, '↳') : null, persona(p, true)), h('div', { class: tutor ? 'bajo-rama' : '' }, etiquetaDeseos(p))),
               celda('Recibe el mensaje', h('div', { class: 'recibe-celda' },
                 h('div', { class: 'recibe-linea' },
                   tutor ? [h('span', { class: 'tenue' }, 'Su tutor'), persona(tutor)]

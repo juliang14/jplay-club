@@ -84,7 +84,7 @@ try {
     $ip = ipCliente();
 
     // ----- Participante -----
-    if (preg_match('#^/api/j/(' . Enlaces::PATRON . ')(/revelar)?$#', $ruta, $m) === 1) {
+    if (preg_match('#^/api/j/(' . Enlaces::PATRON . ')(/revelar|/deseos)?$#', $ruta, $m) === 1) {
         if ($limite->cuenta("j|$ip", 60) >= 120) {
             throw new ErrorApp('Demasiadas consultas. Espera un minuto e intenta de nuevo.', 429);
         }
@@ -92,8 +92,11 @@ try {
         if (!isset($m[2]) && $metodo === 'GET') {
             responder($app['participante']->bienvenida($m[1]));
         }
-        if (isset($m[2]) && $metodo === 'POST') {
+        if (($m[2] ?? '') === '/revelar' && $metodo === 'POST') {
             responder($app['participante']->revelar($m[1]));
+        }
+        if (($m[2] ?? '') === '/deseos' && $metodo === 'PUT') {
+            responder(['deseos' => $app['participante']->guardarDeseos($m[1], cuerpo()['deseos'] ?? '')]);
         }
         throw new ErrorApp('Método no permitido.', 405);
     }
